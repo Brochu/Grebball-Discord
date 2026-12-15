@@ -21,7 +21,7 @@ const e_prefix = process.env.EMOJI_PREFIX || '';
 app.get('/:token', async (req, res) => {
     const token = req.params['token'];
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         const sql = `
             SELECT t.season, t.week,
                    u.avatar, po.name, po.favteam,
@@ -123,7 +123,7 @@ app.post('/submit/:token', (req, res) => {
         return;
     }
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         db.get('SELECT poolerid, season, week FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {
                 console.log(err);
@@ -180,7 +180,7 @@ app.post('/submit/:token', (req, res) => {
 app.get('/capsule/:token', (req, res) => {
     const token = req.params['token'];
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         db.get('SELECT season FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {        // bad/expired token
                 if (err) console.log(err);
@@ -214,7 +214,7 @@ app.post('/capsule-submit/:token', (req, res) => {
     const afcWildcardsArr = JSON.parse(afcWildcards);
     const nfcWildcardsArr = JSON.parse(nfcWildcards);
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         // Identity (poolerid, season) comes from the token, never the body
         db.get('SELECT poolerid, season FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {
@@ -264,7 +264,7 @@ app.post('/capsule-submit/:token', (req, res) => {
 app.get('/capsule-repicks/:token', (req, res) => {
     const token = req.params['token'];
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         const sql = `
             SELECT t.season, p.repicks, c.type, c.conference, c.division, c.slot, c.team
             FROM pick_tokens AS t
@@ -331,7 +331,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
     const afcWildcardsArr = JSON.parse(afcWildcards);
     const nfcWildcardsArr = JSON.parse(nfcWildcards);
 
-    LoadDB((db) => {
+    LoadDB(res, (db) => {
         const sql = `
             SELECT pt.poolerid, pt.season, pl.repicks
             FROM pick_tokens AS pt
