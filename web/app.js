@@ -125,9 +125,9 @@ app.get('/:token', async (req, res) => {
 });
 
 // Single-row DB lookup as a promise (used to validate submissions before writing)
-const QueryRow = (sql, params) => new Promise((resolve, reject) => {
-    LoadDB((db) => db.get(sql, params, (err, row) => {
-        db.close();
+// (LoadDB closes the connection when the response is done, and sends the error page itself if the DB can't be opened)
+const QueryRow = (res, sql, params) => new Promise((resolve, reject) => {
+    LoadDB(res, (db) => db.get(sql, params, (err, row) => {
         if (err) reject(err); else resolve(row);
     }));
 });
@@ -164,14 +164,17 @@ app.post('/submit/:token', async (req, res) => {
 
     let ctx, matches;
     try {
-        ctx = await QueryRow(`
+        ctx = await QueryRow(res, `
             SELECT t.season, t.week, po.favteam, ft.match AS feat_id
             FROM pick_tokens AS t
                 JOIN poolers AS po ON po.id = t.poolerid
                 LEFT JOIN features AS ft ON ft.season = t.season AND ft.week = t.week
             WHERE t.token = ?
         `, token);
-        if (!ctx) return reject('bad/expired token');
+        if (!ctx) {
+            console.log('Pick submission with unknown/used token');
+            return res.render('notice.html', { message: EXPIRED_LINK_MSG });
+        }
         matches = await FetchWeekMatches(ctx.season, ctx.week);
     } catch (err) {
         return reject(`could not load week matches (${err.message})`);
