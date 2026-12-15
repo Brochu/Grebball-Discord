@@ -365,14 +365,29 @@ app.post('/capsule-submit/:token', (req, res) => {
                 INSERT INTO capsules (season, poolerid, type, conference, division, slot, team)
                 VALUES ${placeholders}
             `;
-            db.run(insert, rows.flat(), (err) => {
+            const fail = (err) => {
+                if (err) console.log(err);
+                db.run('ROLLBACK', () => res.render('error.html'));
+            };
+
+            // Claim (consume) the token and insert in one transaction, so a racing
+            // second submit can't also insert: only one DELETE can see changes === 1
+            db.run('BEGIN IMMEDIATE', (err) => {
                 if (err) {
                     console.log(err);
                     res.render('error.html');
                     return;
                 }
-                // Consume the token so the link can't be replayed or double-submitted
-                db.run('DELETE FROM pick_tokens WHERE token = ?', token, () => res.render('success.html'));
+                db.run('DELETE FROM pick_tokens WHERE token = ?', token, function (err) {
+                    if (err || this.changes !== 1) return fail(err);
+                    db.run(insert, rows.flat(), (err) => {
+                        if (err) return fail(err);
+                        db.run('COMMIT', (err) => {
+                            if (err) return fail(err);
+                            res.render('success.html');
+                        });
+                    });
+                });
             });
         });
     });

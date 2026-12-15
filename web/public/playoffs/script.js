@@ -209,6 +209,7 @@ function render() {
 }
 
 function submitForm() {
+  document.getElementById('action-btn').disabled = true;
   document.getElementById('afc-winners-input').value = JSON.stringify(afcWinners);
   document.getElementById('nfc-winners-input').value = JSON.stringify(nfcWinners);
   document.getElementById('afc-wildcards-input').value = JSON.stringify(afcWildcards);
