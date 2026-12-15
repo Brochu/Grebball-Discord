@@ -40,6 +40,10 @@ function toggleWinner(conference, division, teamName) {
     delete winners[division];
   } else {
     winners[division] = teamName;
+    // A division winner can't also be a wildcard: drop it from that conference's wildcards
+    const wildcards = conference === 'AFC' ? afcWildcards : nfcWildcards;
+    const wcIdx = wildcards.indexOf(teamName);
+    if (wcIdx > -1) wildcards.splice(wcIdx, 1);
   }
   
   render();
