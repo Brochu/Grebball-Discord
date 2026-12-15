@@ -279,6 +279,11 @@ function buildPayload() {
 }
 
 function submitRepicks() {
+  // Block double submits: the server only accepts one submission per token.
+  const confirmBtn = document.getElementById('confirm-btn');
+  if (confirmBtn.disabled) return;
+  confirmBtn.disabled = true;
+
   const payload = buildPayload();
   document.getElementById('afc-winners-input').value = JSON.stringify(payload.afcWinners);
   document.getElementById('nfc-winners-input').value = JSON.stringify(payload.nfcWinners);
