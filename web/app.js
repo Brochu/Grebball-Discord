@@ -540,25 +540,42 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
                     return;
                 }
 
-                db.serialize(() => {
-                    db.run('BEGIN');
+                // Each step runs only after the previous one succeeded; any error
+                // (or a guard matching no row) rolls the whole transaction back.
+                const fail = (err) => {
+                    console.log(err);
+                    db.run('ROLLBACK', () => res.render('error.html'));
+                };
 
-                    const stmt = db.prepare('UPDATE capsules SET team = ? WHERE id = ?');
-                    for (const id of ids) {
-                        stmt.run(changes[id], id);
-                    }
-                    stmt.finalize();
+                db.run('BEGIN IMMEDIATE', (err) => {
+                    if (err) { console.log(err); res.render('error.html'); return; }
 
-                    db.run('UPDATE poolers SET repicks = repicks - ? WHERE id = ?', ids.length, poolerid);
-                    db.run('DELETE FROM pick_tokens WHERE token = ?', token);
+                    // Claim the token first: only one submission per token can succeed.
+                    db.run('DELETE FROM pick_tokens WHERE token = ?', token, function (err) {
+                        if (err) return fail(err);
+                        if (this.changes !== 1) return fail(new Error('Re-pick token already used'));
 
-                    db.run('COMMIT', (err) => {
-                        if (err) {
-                            console.log(err);
-                            res.render('error.html');
-                            return;
-                        }
-                        res.render('success.html');
+                        // Atomic budget check + decrement.
+                        db.run('UPDATE poolers SET repicks = repicks - ? WHERE id = ? AND repicks >= ?', ids.length, poolerid, ids.length, function (err) {
+                            if (err) return fail(err);
+                            if (this.changes !== 1) return fail(new Error('Not enough re-picks left'));
+
+                            const updateNext = (i) => {
+                                if (i >= ids.length) {
+                                    db.run('COMMIT', (err) => {
+                                        if (err) return fail(err);
+                                        res.render('success.html');
+                                    });
+                                    return;
+                                }
+                                db.run('UPDATE capsules SET team = ? WHERE id = ?', changes[ids[i]], ids[i], function (err) {
+                                    if (err) return fail(err);
+                                    if (this.changes !== 1) return fail(new Error(`Capsule ${ids[i]} not updated`));
+                                    updateNext(i + 1);
+                                });
+                            };
+                            updateNext(0);
+                        });
                     });
                 });
             });
