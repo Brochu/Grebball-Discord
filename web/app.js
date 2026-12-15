@@ -6,10 +6,11 @@ const app = express();
 // Setup rendering engine
 app.engine('html', require('ejs').renderFile);
 app.set('view engine', 'html');
+app.set('views', path.join(__dirname, 'views'));
 
 // Setup paths for Bootstrap
-app.use(express.static(__dirname + '\\node_modules\\bootstrap\\dist'));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'node_modules', 'bootstrap', 'dist')));
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Setup needed to handle POST requests
 app.use(express.json());
