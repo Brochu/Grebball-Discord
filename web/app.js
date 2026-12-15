@@ -19,6 +19,9 @@ app.use(express.urlencoded({ extended: false }));
 const LoadDB = require('./database');
 const e_prefix = process.env.EMOJI_PREFIX || '';
 
+const EXPIRED_LINK_MSG = "Ce lien n'est plus valide: soit les choix ont déjà été soumis avec ce lien, soit le lien a expiré ou a été remplacé par un plus récent. Rien n'a été modifié par cette requête. En cas de doute, demande un nouveau lien au bot.";
+const ALREADY_SUBMITTED_MSG = "Tes choix pour cette semaine ont déjà été enregistrés. Seule la première soumission est conservée.";
+
 app.get('/:token', async (req, res) => {
     const token = req.params['token'];
 
@@ -38,8 +41,10 @@ app.get('/:token', async (req, res) => {
             if (err || !row) {
                 if (err) {
                     console.log('Could not query DB for token, err: ', err.message);
+                    res.render('error.html');
+                } else {
+                    res.render('notice.html', { message: EXPIRED_LINK_MSG });
                 }
-                res.render('error.html');
                 return;
             }
 
@@ -138,7 +143,8 @@ app.post('/submit/:token', (req, res) => {
         db.get('SELECT poolerid, season, week FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {
                 console.log(err);
-                res.render('error.html');
+                if (err) res.render('error.html');
+                else res.render('notice.html', { message: EXPIRED_LINK_MSG });
                 return;
             }
             const { poolerid, season, week } = row;
@@ -158,7 +164,12 @@ app.post('/submit/:token', (req, res) => {
                     if (err) {
                         db.run('ROLLBACK');
                         console.log(err);
-                        res.render('error.html');
+                        // uq_picks_pooler_week: a concurrent submit with the same token already saved picks
+                        if (/UNIQUE constraint failed: picks\.season/.test(err.message)) {
+                            res.render('notice.html', { message: ALREADY_SUBMITTED_MSG });
+                        } else {
+                            res.render('error.html');
+                        }
                         return;
                     }
 
@@ -193,7 +204,7 @@ app.post('/submit/:token', (req, res) => {
                                     res.render('error.html');
                                     return;
                                 }
-                                res.render('success.html');
+                                res.redirect(303, '/submit/success');
                             });
                         });
                     });
@@ -201,6 +212,11 @@ app.post('/submit/:token', (req, res) => {
             });
         });
     });
+});
+
+// Post/Redirect/Get target so a refresh of the success page doesn't resubmit the form
+app.get('/submit/success', (req, res) => {
+    res.render('success.html');
 });
 
 app.get('/capsule/:token', (req, res) => {

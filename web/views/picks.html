@@ -286,10 +286,22 @@
         themeLabel.innerHTML = (newTheme === 'light') ? '☀️' : '🌙';
     });
 
-    // Show warning on submit attempt when incomplete
-    submitBtn.addEventListener('click', function(e) {
-        if (this.disabled) {
+    // Prevent double submission (double tap / double click)
+    let submitting = false;
+    document.getElementById('picks-form').addEventListener('submit', function(e) {
+        if (submitting) {
             e.preventDefault();
+            return;
+        }
+        submitting = true;
+        submitBtn.disabled = true;
+    });
+
+    // Re-enable if the page is restored from the back/forward cache
+    window.addEventListener('pageshow', function(e) {
+        if (e.persisted) {
+            submitting = false;
+            updateProgress();
         }
     });
 
