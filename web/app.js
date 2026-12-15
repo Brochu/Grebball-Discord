@@ -124,20 +124,81 @@ app.get('/:token', async (req, res) => {
     });
 });
 
-app.post('/submit/:token', (req, res) => {
-    const token = req.params['token'];
-    const { matchids, favteam, forcedid, feat_pick, ...picks } = req.body;
+// Single-row DB lookup as a promise (used to validate submissions before writing)
+const QueryRow = (sql, params) => new Promise((resolve, reject) => {
+    LoadDB((db) => db.get(sql, params, (err, row) => {
+        db.close();
+        if (err) reject(err); else resolve(row);
+    }));
+});
 
-    if (forcedid && forcedid !== '0') {
-        picks[forcedid] = favteam;
+// The week's matches from ESPN: same source and week mapping as GET /:token
+const FetchWeekMatches = async (season, week) => {
+    let w = week;
+    let stype = 2;
+    if (week == 19) { w = 1; stype = 3; }
+    else if (week == 20) { w = 2; stype = 3; }
+    else if (week == 21) { w = 3; stype = 3; }
+    else if (week == 22) { w = 5; stype = 3; }
+
+    const partial_url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+    const result = await fetch(`${partial_url}?dates=${season}&seasontype=${stype}&week=${w}`);
+    if (!result.ok) throw new Error(`ESPN responded ${result.status}`);
+    const json = await result.json();
+
+    return (json['events'] || []).map((m) => ({
+        id: String(m['id']),
+        teams: m['competitions'][0]['competitors'].map((c) => c['team']['abbreviation']),
+    }));
+};
+
+app.post('/submit/:token', async (req, res) => {
+    const token = req.params['token'];
+    // favteam/forcedid hidden fields are ignored: the forced pick is derived server-side
+    const { matchids, favteam: _favteam, forcedid: _forcedid, feat_pick: raw_feat_pick, ...submitted } = req.body;
+
+    const reject = (reason) => {
+        console.log(`Rejected pick submission: ${reason}`);
+        res.render('error.html');
+    };
+
+    let ctx, matches;
+    try {
+        ctx = await QueryRow(`
+            SELECT t.season, t.week, po.favteam, ft.match AS feat_id
+            FROM pick_tokens AS t
+                JOIN poolers AS po ON po.id = t.poolerid
+                LEFT JOIN features AS ft ON ft.season = t.season AND ft.week = t.week
+            WHERE t.token = ?
+        `, token);
+        if (!ctx) return reject('bad/expired token');
+        matches = await FetchWeekMatches(ctx.season, ctx.week);
+    } catch (err) {
+        return reject(`could not load week matches (${err.message})`);
+    }
+    if (matches.length === 0) return reject('no matches found for the week');
+
+    // Every match of the week must be picked with one of its two teams;
+    // the pooler's favourite team is always forced when it plays.
+    const picks = {};
+    for (const m of matches) {
+        const team = m.teams.includes(ctx.favteam) ? ctx.favteam : submitted[m.id];
+        if (!m.teams.includes(team)) return reject(`missing/invalid pick for match ${m.id}`);
+        picks[m.id] = team;
+    }
+    const weekIds = new Set(matches.map((m) => m.id));
+    const unknown = Object.keys(submitted).filter((id) => !weekIds.has(id));
+    if (unknown.length > 0) return reject(`unknown match ids: ${unknown.join(', ')}`);
+
+    // Over/under pick (1 = PLUS, 0 = MOINS) only when the week has a featured match;
+    // otherwise left undefined so it's stored as NULL, as before.
+    let feat_pick;
+    if (ctx.feat_id != null && weekIds.has(String(ctx.feat_id))) {
+        if (raw_feat_pick !== '0' && raw_feat_pick !== '1') return reject(`invalid feat_pick: ${raw_feat_pick}`);
+        feat_pick = raw_feat_pick;
     }
 
     const entries = Object.entries(picks);
-    if (entries.length === 0) {
-        console.log('Empty pick submission, refusing to insert');
-        res.render('error.html');
-        return;
-    }
 
     LoadDB(res, (db) => {
         db.get('SELECT poolerid, season, week FROM pick_tokens WHERE token = ?', token, (err, row) => {
