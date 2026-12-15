@@ -360,6 +360,17 @@ app.post('/capsule-submit/:token', (req, res) => {
                 return;
             }
 
+            // Every team at most once, in its own conference, and winners filed under their own division
+            const misfiled = rows.some(([, , type, conf, div, , team]) => {
+                const t = (conf === CAP_CONF.AFC ? afcTeams : nfcTeams).find(t => t.sname === team);
+                return !t || (type === CAP_TYPE.DIVISION_WIN && t.division !== DIV_ORDER[div]);
+            });
+            if (misfiled || new Set(rows.map(r => r[TEAM_IDX])).size !== rows.length) {
+                console.log('Invalid capsule submission (duplicate or misfiled team), refusing to insert');
+                res.render('error.html');
+                return;
+            }
+
             const placeholders = rows.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
             const insert = `
                 INSERT INTO capsules (season, poolerid, type, conference, division, slot, team)
