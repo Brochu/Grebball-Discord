@@ -61,8 +61,18 @@ app.get('/:token', async (req, res) => {
 
             const partial_url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
             const url = `${partial_url}?dates=${season}&seasontype=${stype}&week=${w}`;
-            const result = await fetch(url);
-            const json = await result.json();
+            let json;
+            try {
+                const result = await fetch(url);
+                if (!result.ok) {
+                    throw new Error(`ESPN responded with HTTP ${result.status}`);
+                }
+                json = await result.json();
+            } catch (e) {
+                console.log('Could not fetch ESPN scoreboard, err: ', e.message);
+                res.render('error.html');
+                return;
+            }
 
             let matches = [];
             let forcedid = 0;
