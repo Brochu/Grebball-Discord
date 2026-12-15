@@ -178,8 +178,23 @@ app.post('/submit/:token', (req, res) => {
                             return;
                         }
 
-                        db.run('DELETE FROM pick_tokens WHERE token = ?', token, () => {
-                            db.run('COMMIT', () => res.render('success.html'));
+                        db.run('DELETE FROM pick_tokens WHERE token = ?', token, (err) => {
+                            if (err) {
+                                db.run('ROLLBACK', () => {});
+                                console.log(err);
+                                res.render('error.html');
+                                return;
+                            }
+
+                            db.run('COMMIT', (err) => {
+                                if (err) {
+                                    db.run('ROLLBACK', () => {});
+                                    console.log(err);
+                                    res.render('error.html');
+                                    return;
+                                }
+                                res.render('success.html');
+                            });
                         });
                     });
                 });
