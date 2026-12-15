@@ -315,10 +315,21 @@ app.post('/capsule-submit/:token', (req, res) => {
     const { afcWinners, nfcWinners, afcWildcards, nfcWildcards } = req.body;
 
     // Parse the JSON strings from the form (pick payload only)
-    const afcWinnersObj = JSON.parse(afcWinners);
-    const nfcWinnersObj = JSON.parse(nfcWinners);
-    const afcWildcardsArr = JSON.parse(afcWildcards);
-    const nfcWildcardsArr = JSON.parse(nfcWildcards);
+    let afcWinnersObj, nfcWinnersObj, afcWildcardsArr, nfcWildcardsArr;
+    try {
+        afcWinnersObj = JSON.parse(afcWinners);
+        nfcWinnersObj = JSON.parse(nfcWinners);
+        afcWildcardsArr = JSON.parse(afcWildcards);
+        nfcWildcardsArr = JSON.parse(nfcWildcards);
+        if (!afcWinnersObj || typeof afcWinnersObj !== 'object' || !nfcWinnersObj || typeof nfcWinnersObj !== 'object'
+            || !Array.isArray(afcWildcardsArr) || !Array.isArray(nfcWildcardsArr)) {
+            throw new Error('unexpected pick payload shape');
+        }
+    } catch (e) {
+        console.log('Invalid capsule pick payload: ', e.message);
+        res.render('error.html');
+        return;
+    }
 
     LoadDB(res, (db) => {
         // Identity (poolerid, season) comes from the token, never the body
@@ -432,10 +443,21 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
     const { afcWinners, nfcWinners, afcWildcards, nfcWildcards } = req.body;
 
     // Parse the JSON strings from the form (pick payload only)
-    const afcWinnersObj = JSON.parse(afcWinners);
-    const nfcWinnersObj = JSON.parse(nfcWinners);
-    const afcWildcardsArr = JSON.parse(afcWildcards);
-    const nfcWildcardsArr = JSON.parse(nfcWildcards);
+    let afcWinnersObj, nfcWinnersObj, afcWildcardsArr, nfcWildcardsArr;
+    try {
+        afcWinnersObj = JSON.parse(afcWinners);
+        nfcWinnersObj = JSON.parse(nfcWinners);
+        afcWildcardsArr = JSON.parse(afcWildcards);
+        nfcWildcardsArr = JSON.parse(nfcWildcards);
+        if (!afcWinnersObj || typeof afcWinnersObj !== 'object' || !nfcWinnersObj || typeof nfcWinnersObj !== 'object'
+            || !Array.isArray(afcWildcardsArr) || !Array.isArray(nfcWildcardsArr)) {
+            throw new Error('unexpected pick payload shape');
+        }
+    } catch (e) {
+        console.log('Invalid capsule pick payload: ', e.message);
+        res.render('error.html');
+        return;
+    }
 
     LoadDB(res, (db) => {
         const sql = `
