@@ -529,6 +529,25 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
                     }
                 }
 
+                // Mirror the client re-pick rules (public/playoff-repicks/script.js) for every
+                // changed slot: a real team of the slot's conference, of the slot's division for
+                // a winner slot, and not held by any other slot. Ids come from this pooler's rows.
+                const finalTeams = rows.map(r => changes[r['id']] ?? r['team']);
+                for (const r of rows) {
+                    const new_team = changes[r['id']];
+                    if (new_team === undefined) continue;
+
+                    const pool = (r['conference'] === CAP_CONF.AFC) ? afcTeams : nfcTeams;
+                    const team = pool.find(t => t.sname === new_team);
+                    if (!team
+                        || (r['type'] === CAP_TYPE.DIVISION_WIN && team.division !== DIV_ORDER[r['division']])
+                        || finalTeams.filter(t => t === new_team).length !== 1) {
+                        console.log(`Invalid re-pick team for capsule ${r['id']}, refusing to apply`);
+                        res.render('error.html');
+                        return;
+                    }
+                }
+
                 const ids = Object.keys(changes);
                 if (ids.length > repicks) {
                     console.log("Trying to change more than {repicks} capsule picks");
