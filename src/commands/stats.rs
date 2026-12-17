@@ -7,8 +7,8 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::CommandType;
 use serenity::prelude::*;
 
-use library::database::{ DB, WeekFeature };
-use library::football::{ Match, get_week };
+use library::database::{DB, WeekFeature};
+use library::football::{Match, get_week};
 
 pub const ACCESS: i64 = 0;
 
@@ -29,8 +29,11 @@ struct PoolStats {
 }
 impl Display for PoolStats {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "[POOL] unilateral rate: {} / {}; unique rate: {} / {}; O/U rate {} / {}",
-            self.uni_hits, self.uni_count, self.unique_hits, self.unique_count, self.ou_hits, self.ou_count)
+        writeln!(
+            f,
+            "[POOL] unilateral rate: {} / {}; unique rate: {} / {}; O/U rate {} / {}",
+            self.uni_hits, self.uni_count, self.unique_hits, self.unique_count, self.ou_hits, self.ou_count
+        )
     }
 }
 
@@ -45,38 +48,50 @@ struct PoolerStats {
 }
 impl Display for PoolerStats {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "[{}] hit rate: {} / {}; unique hit rate: {} / {}",
-            self.name, self.hit_count, self.pick_count, self.unique_hits, self.unique_count)
+        writeln!(
+            f,
+            "[{}] hit rate: {} / {}; unique hit rate: {} / {}",
+            self.name, self.hit_count, self.pick_count, self.unique_hits, self.unique_count
+        )
     }
 }
 
 pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB) {
     let poolid = env::var("POOL_ID")
-        .expect("![Handler] Could not find env var 'POOL_ID'").parse::<i64>()
+        .expect("![Handler] Could not find env var 'POOL_ID'")
+        .parse::<i64>()
         .expect("![Handler] Could not parse pool_id to int");
     let season = env::var("CONF_SEASON")
-        .expect("[results] Cannot find 'CONF_SEASON' in env").parse::<u16>()
+        .expect("[results] Cannot find 'CONF_SEASON' in env")
+        .parse::<u16>()
         .expect("[results] Could not parse 'CONF_SEASON' to u16");
 
-    if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-        res
-            .kind(InteractionResponseType::DeferredChannelMessageWithSource)
-            .interaction_response_data(|m| m
-                .content("Calcul ...")
-            )
-    })
-    .await {
+    if let Err(reason) = command
+        .create_interaction_response(&ctx.http, |res| {
+            res.kind(InteractionResponseType::DeferredChannelMessageWithSource)
+                .interaction_response_data(|m| m.content("Calcul ..."))
+        })
+        .await
+    {
         println!("![results] Cannot respond to slash command : {:?}", reason);
     }
 
-    let mut pool = PoolStats{ uni_count: 0, uni_hits: 0, unique_count: 0, unique_hits: 0, ou_count: 0, ou_hits: 0 };
+    let mut pool = PoolStats {
+        uni_count: 0,
+        uni_hits: 0,
+        unique_count: 0,
+        unique_hits: 0,
+        ou_count: 0,
+        ou_hits: 0,
+    };
     let mut stats = Vec::<PoolerStats>::new();
 
     let (weeks, _) = db.fetch_season(&poolid, &season).await.unwrap();
     for (w, feat_info, poolers) in &weeks[..] {
         for m in get_week(&season, &w).await {
             //TODO: Look into skipping matches that are not played yet
-            let picks: Vec<(_, _)> = poolers.iter()
+            let picks: Vec<(_, _)> = poolers
+                .iter()
                 .map(|p| {
                     let pick = match &p.picks {
                         Some(pick) => pick.get(&m.id_event).unwrap().as_str(),
@@ -85,8 +100,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                     (p.name.as_str(), pick)
                 })
                 .inspect(|&(name, pick)| {
-                    let win = pick == &m.away_team && m.away_score > m.home_score ||
-                              pick == &m.home_team && m.home_score > m.away_score;
+                    let away_win = pick == &m.away_team && m.away_score > m.home_score;
+                    let home_win = pick == &m.home_team && m.home_score > m.away_score;
+                    let win = away_win || home_win;
 
                     if let Some(stat) = stats.iter_mut().find(|s| &s.name == name) {
                         stat.pick_count += 1;
@@ -101,15 +117,12 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                             unique_count: 0,
                             unique_hits: 0,
                             ou_count: 0,
-                            ou_hits: 0
+                            ou_hits: 0,
                         });
                     }
                 })
                 .collect();
-            let feats: Vec<(_, _)> = poolers.iter()
-                .map(|p| {
-                    (p.name.as_str(), p.featpick)
-                }).collect();
+            let feats: Vec<(_, _)> = poolers.iter().map(|p| (p.name.as_str(), p.featpick)).collect();
 
             check_unanimous(&m, &picks, &mut pool.uni_hits, &mut pool.uni_count);
             check_unique(&m, &picks, &mut pool.unique_hits, &mut pool.unique_count, &mut stats);
@@ -124,15 +137,27 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         }
     }
 
-    if let Err(reason) = command.edit_original_interaction_response(&ctx.http, |res| {
-        let uni = format!("`|Unanimes| {}/{} ({:.2}%)|`",
-            pool.uni_hits, pool.uni_count, (pool.uni_hits as f32 / pool.uni_count as f32) * 100.0);
-        let unique = format!("`|Uniques | {}/{} ({:.2}%)|`",
-            pool.unique_hits, pool.unique_count, (pool.unique_hits as f32 / pool.unique_count as f32) * 100.0);
-        let ou_line = format!("`|O/U     | {}/{} ({:.2}%)|`",
-            pool.ou_hits, pool.ou_count, (pool.ou_hits as f32 / pool.ou_count as f32) * 100.0);
-        let list = stats.iter()
-            .fold(String::new(), |message, stat| {
+    if let Err(reason) = command
+        .edit_original_interaction_response(&ctx.http, |res| {
+            let uni = format!(
+                "`|Unanimes| {}/{} ({:.2}%)|`",
+                pool.uni_hits,
+                pool.uni_count,
+                (pool.uni_hits as f32 / pool.uni_count as f32) * 100.0
+            );
+            let unique = format!(
+                "`|Uniques | {}/{} ({:.2}%)|`",
+                pool.unique_hits,
+                pool.unique_count,
+                (pool.unique_hits as f32 / pool.unique_count as f32) * 100.0
+            );
+            let ou_line = format!(
+                "`|O/U     | {}/{} ({:.2}%)|`",
+                pool.ou_hits,
+                pool.ou_count,
+                (pool.ou_hits as f32 / pool.ou_count as f32) * 100.0
+            );
+            let list = stats.iter().fold(String::new(), |message, stat| {
                 let unique_percent = if stat.unique_count > 0 {
                     stat.unique_hits as f32 / stat.unique_count as f32 * 100.0
                 } else {
@@ -146,17 +171,27 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 };
 
                 let width = 12 - stat.name.len();
-                let pooler = format!("`|{}{}|Choix: {}/{} ({:.2}%)|Uniques: {}/{} ({:.2}%)|O/Us: {}/{} ({:.2}%)|`",
-                    stat.name, " ".repeat(width),
-                    stat.hit_count, stat.pick_count, (stat.hit_count as f32 / stat.pick_count as f32) * 100.0,
-                    stat.unique_hits, stat.unique_count, unique_percent,
-                    stat.ou_hits, stat.ou_count, ou_percent);
+                let pooler = format!(
+                    "`|{}{}|Choix: {}/{} ({:.2}%)|Uniques: {}/{} ({:.2}%)|O/Us: {}/{} ({:.2}%)|`",
+                    stat.name,
+                    " ".repeat(width),
+                    stat.hit_count,
+                    stat.pick_count,
+                    (stat.hit_count as f32 / stat.pick_count as f32) * 100.0,
+                    stat.unique_hits,
+                    stat.unique_count,
+                    unique_percent,
+                    stat.ou_hits,
+                    stat.ou_count,
+                    ou_percent
+                );
                 format!("{}\n{}", message, pooler)
             });
 
-        res.content(format!("## Statistiques de la saison {}\n{}\n{}\n{}\n{}", season, uni, unique, ou_line, list))
-    })
-    .await {
+            res.content(format!("## Statistiques de la saison {}\n{}\n{}\n{}\n{}", season, uni, unique, ou_line, list))
+        })
+        .await
+    {
         println!("![results] Cannot respond to slash command : {:?}", reason);
     }
 }
@@ -179,8 +214,8 @@ fn check_unique(
     picks: &Vec<(&str, &str)>,
     uni_hit: &mut u32,
     uni_count: &mut u32,
-    stats: &mut Vec<PoolerStats>)
-{
+    stats: &mut Vec<PoolerStats>,
+) {
     let away_count = picks.iter().filter(|(_, pick)| pick == &m.away_team).count();
     let home_count = picks.iter().filter(|(_, pick)| pick == &m.home_team).count();
 
@@ -203,14 +238,24 @@ fn check_unique(
     }
 }
 
-fn check_ou(m: &Match, f: &WeekFeature, feats: &Vec<(&str, Option<u32>)>, pool_hits: &mut u32, stats: &mut Vec<PoolerStats>) {
-    if m.id_event != f.matchid { return; }
+fn check_ou(
+    m: &Match,
+    f: &WeekFeature,
+    feats: &Vec<(&str, Option<u32>)>,
+    pool_hits: &mut u32,
+    stats: &mut Vec<PoolerStats>,
+) {
+    if m.id_event != f.matchid {
+        return;
+    }
 
     for (name, feat) in feats {
         match (feat, f.feattype) {
             (None, _) => {},
             (Some(pick), 0) => {
-                if m.home_score.is_none() || m.away_score.is_none() { continue; }
+                if m.home_score.is_none() || m.away_score.is_none() {
+                    continue;
+                }
                 let total_score = m.home_score.unwrap() + m.away_score.unwrap();
                 let under_win = total_score > 0 && total_score <= f.target as u64 && *pick == 0;
                 let over_win = total_score > 0 && total_score > f.target as u64 && *pick == 1;
@@ -222,7 +267,6 @@ fn check_ou(m: &Match, f: &WeekFeature, feats: &Vec<(&str, Option<u32>)>, pool_h
                     *pool_hits += 1;
                     stat.ou_hits += 1;
                 }
-
             },
             _ => todo!(),
         }

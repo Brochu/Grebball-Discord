@@ -30,20 +30,21 @@ struct SeasonResult {
 
 pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB) {
     let poolid = env::var("POOL_ID")
-        .expect("![season] Could not find env var 'POOL_ID'").parse::<i64>()
+        .expect("![season] Could not find env var 'POOL_ID'")
+        .parse::<i64>()
         .expect("![season] Could not parse pool_id to int");
     let season = env::var("CONF_SEASON")
-        .expect("[season] Cannot find 'CONF_SEASON' in env").parse::<u16>()
+        .expect("[season] Cannot find 'CONF_SEASON' in env")
+        .parse::<u16>()
         .expect("[season] Could not parse 'CONF_SEASON' to u16");
 
-    if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-        res
-            .kind(InteractionResponseType::DeferredChannelMessageWithSource)
-            .interaction_response_data(|m| m
-                .content("Calcul ...")
-            )
-    })
-    .await {
+    if let Err(reason) = command
+        .create_interaction_response(&ctx.http, |res| {
+            res.kind(InteractionResponseType::DeferredChannelMessageWithSource)
+                .interaction_response_data(|m| m.content("Calcul ..."))
+        })
+        .await
+    {
         println!("![season] Cannot respond to slash command : {:?}", reason);
     }
 
@@ -67,12 +68,12 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                     let matches: Vec<Match> = get_week(&season, week_num).await;
                     results = calc_results(week_num, &matches, &picks, feat).await;
                 }
-                let result = results.iter()
-                    .find(|res| res.poolerid == pick.poolerid)
-                    .unwrap();
+                let result = results.iter().find(|res| res.poolerid == pick.poolerid).unwrap();
 
                 if result.cache {
-                    db.cache_results(&result.pickid.unwrap(), &result.score, &result.featscore).await.unwrap();
+                    db.cache_results(&result.pickid.unwrap(), &result.score, &result.featscore)
+                        .await
+                        .unwrap();
                 }
                 result.score + result.featscore
             };
@@ -80,13 +81,18 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
             if let Some(data) = season_data.iter_mut().find(|d| d.poolerid == pick.poolerid) {
                 data.scores.push(score);
                 data.total += score;
-            }
-            else {
+            } else {
                 let pooler_cap_score = match cap_results.iter().find(|cr| cr.poolerid == pick.poolerid) {
                     Some(res) => res.score,
                     None => 0,
                 };
-                season_data.push(SeasonResult{ poolerid: pick.poolerid, name: pick.name.clone(), scores: vec![score], cap_score: pooler_cap_score, total: score + pooler_cap_score });
+                season_data.push(SeasonResult {
+                    poolerid: pick.poolerid,
+                    name: pick.name.clone(),
+                    scores: vec![score],
+                    cap_score: pooler_cap_score,
+                    total: score + pooler_cap_score,
+                });
             }
         }
     }
@@ -137,17 +143,17 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
 
         if first == 1 {
             message.push('\n');
-            if let Err(reason) = command.edit_original_interaction_response(&ctx.http, |res| {
-                res.content(&message)
-            })
-            .await {
+            if let Err(reason) = command
+                .edit_original_interaction_response(&ctx.http, |res| res.content(&message))
+                .await
+            {
                 println!("![season] Cannot respond to slash command : {:?}", reason);
             }
-        }
-        else if let Err(reason) = command.channel_id.send_message(&ctx.http, |res| {
-            res.content(&message)
-        })
-        .await {
+        } else if let Err(reason) = command
+            .channel_id
+            .send_message(&ctx.http, |res| res.content(&message))
+            .await
+        {
             println!("![season] Cannot respond to slash command : {:?}", reason);
         }
     }

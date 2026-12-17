@@ -6,6 +6,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::{CommandOptionType, CommandType};
 use serenity::prelude::*;
 
+use super::option_str;
 use library::database::DB;
 use library::football::{get_week, get_emoji};
 
@@ -17,8 +18,7 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
         .description("Faire ses choix pour une semaine de la saison courante")
         .kind(CommandType::ChatInput)
         .create_option(|opt| {
-            opt
-                .name("semaine")
+            opt.name("semaine")
                 .kind(CommandOptionType::String)
                 .description("La semaine choisie")
                 .required(true)
@@ -49,28 +49,25 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
 
 pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB) {
     let season = env::var("CONF_SEASON")
-        .expect("[picks] Cannot find 'CONF_SEASON' in env").parse::<u16>()
+        .expect("[picks] Cannot find 'CONF_SEASON' in env")
+        .parse::<u16>()
         .expect("[picks] Could not parse 'CONF_SEASON' to u16");
-    let week = command.data.options.first()
-        .expect("[picks] No week arg given with the command").value.as_ref()
-        .unwrap().as_str().unwrap().parse::<i64>()
+    let week = option_str(command, 0)
+        .expect("[picks] No week arg given with the command")
+        .parse::<i64>()
         .expect("[picks] Could not parse week arg to u64");
 
-    let discordid = command.user.id.as_u64()
-        .to_string().parse::<i64>()
-        .unwrap();
+    let discordid = command.user.id.as_u64().to_string().parse::<i64>().unwrap();
     let (poolerid, avatar) = match db.fetch_pooler_avatar(&discordid).await {
         Ok(pooler) => pooler,
         Err(_) => {
-            if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-                res
-                    .kind(InteractionResponseType::ChannelMessageWithSource)
-                    .interaction_response_data(|m| m
-                        .ephemeral(true)
-                        .content("Tu n'es pas inscrit au pool.")
-                    )
-            })
-            .await {
+            if let Err(reason) = command
+                .create_interaction_response(&ctx.http, |res| {
+                    res.kind(InteractionResponseType::ChannelMessageWithSource)
+                        .interaction_response_data(|m| m.ephemeral(true).content("Tu n'es pas inscrit au pool."))
+                })
+                .await
+            {
                 println!("![picks] Cannot respond to slash command : {:?}", reason);
             }
             return;
@@ -82,9 +79,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
             let picks = p.picks.unwrap();
             let feature = db.fetch_feature(season, week).await.ok();
 
-            let (icons, feat_str) = get_week(&season, &week).await
-                .into_iter()
-                .fold((String::new(), String::new()), |(mut icons, mut feat_str), m| {
+            let (icons, feat_str) = get_week(&season, &week).await.into_iter().fold(
+                (String::new(), String::new()),
+                |(mut icons, mut feat_str), m| {
                     let team = picks.get(&m.id_event).unwrap();
                     let emoji = get_emoji(team);
 
@@ -106,7 +103,8 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                     }
 
                     (icons, feat_str)
-                });
+                },
+            );
 
             if feat_str.is_empty() {
                 format!("## Choix pour la semaine {}, {}\n{}", week, season, icons)
@@ -131,15 +129,13 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
     };
 
-    if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-        res
-            .kind(InteractionResponseType::ChannelMessageWithSource)
-            .interaction_response_data(|m| m
-                .ephemeral(true)
-                .content(message)
-            )
-    })
-    .await {
+    if let Err(reason) = command
+        .create_interaction_response(&ctx.http, |res| {
+            res.kind(InteractionResponseType::ChannelMessageWithSource)
+                .interaction_response_data(|m| m.ephemeral(true).content(message))
+        })
+        .await
+    {
         println!("![picks] Cannot respond to slash command : {:?}", reason);
     }
 }

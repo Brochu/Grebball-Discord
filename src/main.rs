@@ -21,6 +21,7 @@ struct Bot {
 }
 
 // Access levels: 0 = pooler, 1 = admin.
+#[rustfmt::skip]
 fn required_access(name: &str) -> Option<i64> {
     Some(match name {
         "semaine"         => commands::matches::ACCESS,
@@ -56,15 +57,13 @@ impl EventHandler for Bot {
 
             let cmd_access = required_access(&cmd.data.name);
             if cmd_access.is_none() {
-                if let Err(reason) = cmd.create_interaction_response(&ctx.http, |res| {
-                    res
-                        .kind(InteractionResponseType::ChannelMessageWithSource)
-                        .interaction_response_data(|m| m
-                            .ephemeral(true)
-                            .content("Cette commande est invalide.")
-                        )
-                })
-                .await {
+                if let Err(reason) = cmd
+                    .create_interaction_response(&ctx.http, |res| {
+                        res.kind(InteractionResponseType::ChannelMessageWithSource)
+                            .interaction_response_data(|m| m.ephemeral(true).content("Cette commande est invalide."))
+                    })
+                    .await
+                {
                     println!("![Handler] Cannot respond to slash command : {:?}", reason);
                 }
                 return;
@@ -72,20 +71,21 @@ impl EventHandler for Bot {
 
             let user_access = self.database.fetch_access_level(cmd.user.id.0 as i64).await;
             if user_access < cmd_access.unwrap() {
-                if let Err(reason) = cmd.create_interaction_response(&ctx.http, |res| {
-                    res
-                        .kind(InteractionResponseType::ChannelMessageWithSource)
-                        .interaction_response_data(|m| m
-                            .ephemeral(true)
-                            .content("Cette commande est réservée aux admins.")
-                        )
-                })
-                .await {
+                if let Err(reason) = cmd
+                    .create_interaction_response(&ctx.http, |res| {
+                        res.kind(InteractionResponseType::ChannelMessageWithSource)
+                            .interaction_response_data(|m| {
+                                m.ephemeral(true).content("Cette commande est réservée aux admins.")
+                            })
+                    })
+                    .await
+                {
                     println!("![Handler] Cannot respond to slash command : {:?}", reason);
                 }
                 return;
             }
 
+            #[rustfmt::skip]
             match cmd.data.name.as_str() {
                 "semaine"         => commands::matches::run(ctx, &cmd, &self.database).await,
                 "choix"           => commands::picks::run(ctx, &cmd, &self.database).await,
@@ -103,18 +103,17 @@ impl EventHandler for Bot {
     }
 
     async fn ready(&self, ctx: Context, ready: Ready) {
-        println!("[Handler] ({}) {} is connected w/ version: {}\n",
-            ready.user.id,
-            ready.user.name,
-            ready.version
-        );
+        println!("[Handler] ({}) {} is connected w/ version: {}\n", ready.user.id, ready.user.name, ready.version);
 
-        let emojis = self.guild_id.emojis(&ctx.http).await.expect("![Handler] Could not fetch all server emojis");
+        let emojis = self
+            .guild_id
+            .emojis(&ctx.http)
+            .await
+            .expect("![Handler] Could not fetch all server emojis");
         sync_emojis(&emojis);
 
         let commands = GuildId::set_application_commands(&self.guild_id, &ctx.http, |cmds| {
-            cmds
-                .create_application_command(|cmd| commands::matches::register(cmd))
+            cmds.create_application_command(|cmd| commands::matches::register(cmd))
                 .create_application_command(|cmd| commands::picks::register(cmd))
                 .create_application_command(|cmd| commands::results::register(cmd))
                 .create_application_command(|cmd| commands::season::register(cmd))
@@ -124,11 +123,12 @@ impl EventHandler for Bot {
                 .create_application_command(|cmd| commands::features::register(cmd))
                 .create_application_command(|cmd| commands::capsule::register(cmd))
                 .create_application_command(|cmd| commands::eliminatoires::register(cmd))
-        }).await.expect("![Handler] Could not set application commands in Discord Guild");
+        })
+        .await
+        .expect("![Handler] Could not set application commands in Discord Guild");
 
         println!("[Handler] Here are the available commands:");
-        commands.iter()
-            .for_each(|c| println!("\t-{}", c.name));
+        commands.iter().for_each(|c| println!("\t-{}", c.name));
 
         /*
         spawn(async move {
@@ -213,19 +213,20 @@ async fn weekly_results_message(_db: &DB, _poolid: &i64, _season: &u16, _week: &
 
 async fn reset_emojis(token: &str) {
     let http = serenity::http::Http::new(token);
-    let guild = GuildId(env::var("GUILD_ID")
-        .expect("![Handler] Could not find env var 'GUILD_ID'")
-        .parse()
-        .expect("![Handler] Could not parse guild_id to int")
+    let guild = GuildId(
+        env::var("GUILD_ID")
+            .expect("![Handler] Could not find env var 'GUILD_ID'")
+            .parse()
+            .expect("![Handler] Could not parse guild_id to int"),
     );
 
-    let emojis: Vec<_> = guild.emojis(&http).await
-       .expect("![Handler] Could not fetch all server emojis");
+    let emojis: Vec<_> = guild
+        .emojis(&http)
+        .await
+        .expect("![Handler] Could not fetch all server emojis");
 
     let names = list_emoji_names();
-    let filtered: Vec<_> = emojis
-       .iter().filter(|&e| names.contains(&e.name.as_str()))
-       .collect();
+    let filtered: Vec<_> = emojis.iter().filter(|&e| names.contains(&e.name.as_str())).collect();
 
     for e in &filtered {
         match guild.delete_emoji(&http, e.id).await {
@@ -235,14 +236,16 @@ async fn reset_emojis(token: &str) {
     }
 
     let folder = "./web/public/teams";
-    let prefix = env::var("EMOJI_PREFIX")
-        .expect("![MAIN] Cannot find 'EMOJI_PREFIX' in env");
+    let prefix = env::var("EMOJI_PREFIX").expect("![MAIN] Cannot find 'EMOJI_PREFIX' in env");
 
     for &name in names {
         let path = format!("{folder}/{prefix}{name}.png");
         let img = match read_image(&path) {
             Ok(img) => img,
-            Err(e) => { println!("[SYNC-EMOJIS] Skipping {name}, can't read {path} : {e}"); continue; },
+            Err(e) => {
+                println!("[SYNC-EMOJIS] Skipping {name}, can't read {path} : {e}");
+                continue;
+            },
         };
 
         match guild.create_emoji(&http, name, &img).await {
@@ -257,18 +260,18 @@ async fn reset_emojis(token: &str) {
 async fn main() {
     dotenv().ok(); // Include .env file to environment
 
-    let token = env::var("DISCORD_TOKEN")
-        .expect("![MAIN] Cannot find 'DISCORD_TOKEN' in env");
+    let token = env::var("DISCORD_TOKEN").expect("![MAIN] Cannot find 'DISCORD_TOKEN' in env");
 
     if env::args().any(|v| v == "--sync-emojis") {
         reset_emojis(&token).await;
         return;
     }
 
-    let guild_id = GuildId(env::var("GUILD_ID")
-        .expect("![MAIN] Cannot find 'GUILD_ID' in env")
-        .parse()
-        .expect("![MAIN] Cannot parse 'GUILD_ID'")
+    let guild_id = GuildId(
+        env::var("GUILD_ID")
+            .expect("![MAIN] Cannot find 'GUILD_ID' in env")
+            .parse()
+            .expect("![MAIN] Cannot parse 'GUILD_ID'"),
     );
     let intents = GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::DIRECT_MESSAGES
@@ -276,7 +279,10 @@ async fn main() {
         | GatewayIntents::GUILD_EMOJIS_AND_STICKERS;
 
     let mut client = Client::builder(token, intents)
-        .event_handler(Bot { database: DB::new().await, guild_id })
+        .event_handler(Bot {
+            database: DB::new().await,
+            guild_id,
+        })
         .await
         .expect("![MAIN] Could not create client");
 

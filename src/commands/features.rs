@@ -1,11 +1,12 @@
 use std::env;
 
 use serenity::builder::CreateApplicationCommand;
-use serenity::model::prelude::command::{ CommandType, CommandOptionType };
+use serenity::model::prelude::command::{CommandType, CommandOptionType};
 use serenity::model::prelude::interaction::InteractionResponseType;
 use serenity::model::prelude::interaction::application_command::ApplicationCommandInteraction;
 use serenity::prelude::*;
 
+use super::{option_i64, option_str};
 use library::database::DB;
 use library::football::get_week;
 
@@ -17,8 +18,7 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
         .description("Choisir le match featured pour une semaine")
         .kind(CommandType::ChatInput)
         .create_option(|opt| {
-            opt
-                .name("semaine")
+            opt.name("semaine")
                 .kind(CommandOptionType::String)
                 .description("La semaine choisie")
                 .required(true)
@@ -46,15 +46,13 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
                 .add_string_choice("Super Bowl", 22)
         })
         .create_option(|opt| {
-            opt
-                .name("cible")
+            opt.name("cible")
                 .kind(CommandOptionType::Integer)
                 .description("valeur cible pour le match featured")
                 .required(true)
         })
         .create_option(|opt| {
-            opt
-                .name("match")
+            opt.name("match")
                 .kind(CommandOptionType::Integer)
                 .description("index du match à choisir comme featured")
                 .required(true)
@@ -62,40 +60,38 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
 }
 
 pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB) {
-    let week_opt = command.data.options.get(0).expect("![features] No week option provided")
-        .value.as_ref().unwrap().as_str().unwrap();
-    let target_opt = command.data.options.get(1).expect("![features] No target option provided")
-        .value.as_ref().unwrap().as_i64().unwrap();
-    let match_opt = command.data.options.get(2).expect("![features] No match index option provided")
-        .value.as_ref().unwrap().as_i64().unwrap();
+    let week_opt = option_str(command, 0).expect("![features] No week option provided");
+    let target_opt = option_i64(command, 1).expect("![features] No target option provided");
+    let match_opt = option_i64(command, 2).expect("![features] No match index option provided");
 
     let season = env::var("CONF_SEASON")
         .expect("![Week] Could not find 'CONF_SEASON' env var")
         .parse::<u16>()
         .expect("![Week] Could not parse 'CONF_SEASON' to int");
-    let week = week_opt.parse::<i64>()
+    let week = week_opt
+        .parse::<i64>()
         .expect("![Week] Could not parse week arg to u64");
     let matches: Vec<_> = get_week(&season, &week).await;
 
     if let Some(game) = matches.get(match_opt as usize) {
         match db.set_feature(season, week, target_opt, &game.id_event).await {
-            Ok(_) => {
-            },
+            Ok(_) => {},
 
-            Err(_) => {
-            },
+            Err(_) => {},
         };
 
-        if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-            res
-                .kind(InteractionResponseType::ChannelMessageWithSource)
-                .interaction_response_data(|m| m
-                    .ephemeral(true)
-                    .content(format!("Choisi match {} (cible = {}) comme featured pour saison: {} semaine {}",
-                            game.id_event, target_opt, season, week))
-                )
-        })
-        .await {
+        if let Err(reason) = command
+            .create_interaction_response(&ctx.http, |res| {
+                res.kind(InteractionResponseType::ChannelMessageWithSource)
+                    .interaction_response_data(|m| {
+                        m.ephemeral(true).content(format!(
+                            "Choisi match {} (cible = {}) comme featured pour saison: {} semaine {}",
+                            game.id_event, target_opt, season, week
+                        ))
+                    })
+            })
+            .await
+        {
             println!("![features] Cannot respond to slash command : {:?}", reason);
         }
     } else {

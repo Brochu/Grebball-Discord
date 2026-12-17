@@ -1,15 +1,14 @@
 use std::env;
 
-use serde_json::Value;
-
 use serenity::builder::CreateApplicationCommand;
-use serenity::model::prelude::command::{ CommandType, CommandOptionType };
+use serenity::model::prelude::command::{CommandType, CommandOptionType};
 use serenity::model::prelude::interaction::InteractionResponseType;
 use serenity::model::prelude::interaction::application_command::ApplicationCommandInteraction;
 use serenity::prelude::*;
 
+use super::option_str;
 use library::database::DB;
-use library::football::{ get_week, get_emoji };
+use library::football::{get_week, get_emoji};
 
 const VS_EMOJI: &str = "<:VS:1144451849571794997>";
 
@@ -21,8 +20,7 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
         .description("Montre tous les matches d'une semaine")
         .kind(CommandType::ChatInput)
         .create_option(|opt| {
-            opt
-                .name("semaine")
+            opt.name("semaine")
                 .kind(CommandOptionType::String)
                 .description("La semaine choisie")
                 .required(true)
@@ -52,63 +50,72 @@ pub fn register(command: &mut CreateApplicationCommand) -> &mut CreateApplicatio
 }
 
 pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB) {
-    if let Value::String(str) = command.data.options.get(0)
-        .expect("![Week] Could not fetch week arg")
-        .value.as_ref()
-        .expect("![Week] Could not get value of the week arg")
-    {
-        if let Err(reason) = command.create_interaction_response(&ctx.http, |res| {
-            res
-                .kind(InteractionResponseType::DeferredChannelMessageWithSource)
-                .interaction_response_data(|m|
-                    m.content("Calcul ...")
-                )
+    let week_str = option_str(command, 0).expect("![Week] Could not fetch week arg");
+
+    if let Err(reason) = command
+        .create_interaction_response(&ctx.http, |res| {
+            res.kind(InteractionResponseType::DeferredChannelMessageWithSource)
+                .interaction_response_data(|m| m.content("Calcul ..."))
         })
-        .await {
-            println!("![week] Cannot respond to slash command : {:?}", reason);
-        }
+        .await
+    {
+        println!("![week] Cannot respond to slash command : {:?}", reason);
+    }
 
-        let season = env::var("CONF_SEASON")
-            .expect("![Week] Could not find 'CONF_SEASON' env var")
-            .parse::<u16>()
-            .expect("![Week] Could not parse 'CONF_SEASON' to int");
-        let week = str.parse::<i64>()
-            .expect("![Week] Could not parse week arg to u64");
-        let matches = get_week(&season, &week).await;
+    let season = env::var("CONF_SEASON")
+        .expect("![Week] Could not find 'CONF_SEASON' env var")
+        .parse::<u16>()
+        .expect("![Week] Could not parse 'CONF_SEASON' to int");
+    let week = week_str
+        .parse::<i64>()
+        .expect("![Week] Could not parse week arg to u64");
+    let matches = get_week(&season, &week).await;
 
-        let feature_id = if let Ok(feature) = db.fetch_feature(season, week).await {
-            feature.matchid
+    let feature_id = if let Ok(feature) = db.fetch_feature(season, week).await {
+        feature.matchid
+    } else {
+        String::new()
+    };
+
+    let output = matches.into_iter().fold(String::new(), |mut out, m| {
+        let aemoji = get_emoji(m.away_team.as_str());
+        let hemoji = get_emoji(m.home_team.as_str());
+
+        let (ascore, hscore, aline, hline) = if let (Some(a), Some(h)) = (m.away_score, m.home_score) {
+            (a.to_string(), h.to_string(), a > h, h > a)
         } else {
-            String::new()
+            ("--".to_string(), "--".to_string(), false, false)
         };
 
-        let output = matches.into_iter().fold(String::new(), |mut out, m| {
-            let aemoji = get_emoji(m.away_team.as_str());
-            let hemoji = get_emoji(m.home_team.as_str());
-
-            let (ascore, hscore, aline, hline) = if let (Some(a), Some(h)) = (m.away_score, m.home_score) {
-                (a.to_string(), h.to_string(), a > h, h > a)
-            }
-            else {
-                ("--".to_string(), "--".to_string(), false, false)
-            };
-
-            out.push_str(format!("<:{}:{}> {} {} {} <:{}:{}> {}\n",
-                m.away_team, aemoji,
-                if aline { format!("__`{:02}`__", ascore) } else { format!("`{:02}`", ascore) },
+        out.push_str(
+            format!(
+                "<:{}:{}> {} {} {} <:{}:{}> {}\n",
+                m.away_team,
+                aemoji,
+                if aline {
+                    format!("__`{:02}`__", ascore)
+                } else {
+                    format!("`{:02}`", ascore)
+                },
                 VS_EMOJI,
-                if hline { format!("__`{:02}`__", hscore) } else { format!("`{:02}`", hscore) },
-                m.home_team, hemoji,
+                if hline {
+                    format!("__`{:02}`__", hscore)
+                } else {
+                    format!("`{:02}`", hscore)
+                },
+                m.home_team,
+                hemoji,
                 if feature_id == m.id_event { "<--" } else { "" }
-            ).as_str());
-            out
-        });
+            )
+            .as_str(),
+        );
+        out
+    });
 
-        if let Err(reason) = command.edit_original_interaction_response(&ctx.http, |res| {
-            res.content(output)
-        })
-        .await {
-            println!("![week] Cannot respond to slash command : {:?}", reason);
-        }
+    if let Err(reason) = command
+        .edit_original_interaction_response(&ctx.http, |res| res.content(output))
+        .await
+    {
+        println!("![week] Cannot respond to slash command : {:?}", reason);
     }
 }

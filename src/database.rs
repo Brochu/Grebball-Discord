@@ -1,10 +1,10 @@
 use std::collections::{HashMap, BTreeMap};
 use std::env;
-use std::fmt::{ Display, Debug };
+use std::fmt::{Display, Debug};
 
 use anyhow::Result;
-use sqlx::{ Pool, QueryBuilder, Row, Sqlite };
-use sqlx::sqlite::{ SqlitePool, SqliteRow };
+use sqlx::{Pool, QueryBuilder, Row, Sqlite};
+use sqlx::sqlite::{SqlitePool, SqliteRow};
 
 pub struct DB {
     pool: Pool<Sqlite>,
@@ -44,19 +44,21 @@ pub struct CapsulePicks {
 
 impl Display for WeekPicks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "(pickid: {:?}, poolerid: {})[{}] ({:?}) -> {:?} (feat: {:?})",
-            self.pickid, self.poolerid,
-            self.name,
-            self.cached, self.picks, self.featpick)
+        writeln!(
+            f,
+            "(pickid: {:?}, poolerid: {})[{}] ({:?}) -> {:?} (feat: {:?})",
+            self.pickid, self.poolerid, self.name, self.cached, self.picks, self.featpick
+        )
     }
 }
 
 impl Debug for WeekPicks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "(pickid: {:?}, poolerid: {})[{}] ({:?}) -> {:?} (feat: {:?})",
-            self.pickid, self.poolerid,
-            self.name,
-            self.cached, self.picks, self.featpick)
+        writeln!(
+            f,
+            "(pickid: {:?}, poolerid: {})[{}] ({:?}) -> {:?} (feat: {:?})",
+            self.pickid, self.poolerid, self.name, self.cached, self.picks, self.featpick
+        )
     }
 }
 
@@ -70,63 +72,71 @@ pub struct WeekFeature {
 
 impl Display for WeekFeature {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "For ({}, {}) - {} : [{}] value = {}",
-            self.season, self.week,
-            self.matchid,
-            self.feattype, self.target)
+        writeln!(
+            f,
+            "For ({}, {}) - {} : [{}] value = {}",
+            self.season, self.week, self.matchid, self.feattype, self.target
+        )
     }
 }
 
 impl Debug for WeekFeature {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "For ({}, {}) - {} : [{}] value = {}",
-            self.season, self.week,
-            self.matchid,
-            self.feattype, self.target)
+        writeln!(
+            f,
+            "For ({}, {}) - {} : [{}] value = {}",
+            self.season, self.week, self.matchid, self.feattype, self.target
+        )
     }
 }
 
 impl DB {
     pub async fn new() -> DB {
-        let db_url = env::var("DATABASE_URL")
-            .expect("![MAIN] Cannot find 'DATABASE_URL' in env");
+        let db_url = env::var("DATABASE_URL").expect("![MAIN] Cannot find 'DATABASE_URL' in env");
 
-        DB { pool: SqlitePool::connect(db_url.as_str()).await.unwrap() }
+        DB {
+            pool: SqlitePool::connect(db_url.as_str()).await.unwrap(),
+        }
     }
-    
+
     pub async fn fetch_access_level(&self, discordid: i64) -> i64 {
-        return match sqlx::query("
+        return match sqlx::query(
+            "
                 SELECT COALESCE(access, 0) AS access FROM users
                 WHERE discordid = ?
-                ")
-            .bind(discordid)
-            .fetch_optional(&self.pool).await {
-                Ok(row) => {
-                    row.map(|r| r.get("access")).unwrap_or(0)
-                },
-                Err(_) => {
-                    0
-                }
-            };
+                ",
+        )
+        .bind(discordid)
+        .fetch_optional(&self.pool)
+        .await
+        {
+            Ok(row) => row.map(|r| r.get("access")).unwrap_or(0),
+            Err(_) => 0,
+        };
     }
 
     pub async fn find_week(&self, poolid: &i64, season: &u16) -> Result<i64> {
-        let week = sqlx::query("
+        let week = sqlx::query(
+            "
                 SELECT max(pk.week) as maxweek FROM picks as pk
                 LEFT JOIN poolers as pl ON pk.poolerid = pl.id
                 WHERE pl.poolid = ? AND season = ?
                 GROUP BY pk.poolerid
-                ")
-            .bind(poolid)
-            .bind(season)
-            .fetch_all(&self.pool).await?
-        .iter().fold( 0, |week, row| std::cmp::max(week, row.get("maxweek")) );
+                ",
+        )
+        .bind(poolid)
+        .bind(season)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .fold(0, |week, row| std::cmp::max(week, row.get("maxweek")));
 
         Ok(week)
     }
 
     pub async fn fetch_picks(&self, poolid: &i64, season: &u16, week: &i64) -> Result<Vec<WeekPicks>> {
-        let rows = sqlx::query("
+        let rows = sqlx::query(
+            "
                 SELECT pl.id AS 'poolerid', pl.name,
                    pk.id AS 'pickid', pk.featurepick, pk.scorecache, pk.featcache,
                    mp.matchid, mp.team,
@@ -136,11 +146,13 @@ impl DB {
                 LEFT JOIN match_picks AS mp ON mp.pickid = pk.id
                 WHERE pl.poolid = ?
                 ORDER BY pl.id
-                ")
-            .bind(season)
-            .bind(week)
-            .bind(poolid)
-            .fetch_all(&self.pool).await?;
+                ",
+        )
+        .bind(season)
+        .bind(week)
+        .bind(poolid)
+        .fetch_all(&self.pool)
+        .await?;
 
         let mut by_pooler: BTreeMap<i64, WeekPicks> = BTreeMap::new();
         for row in &rows {
@@ -174,7 +186,8 @@ impl DB {
     }
 
     pub async fn fetch_pick(&self, season: &u16, week: &i64, poolerid: &i64) -> Result<WeekPicks> {
-        let rows = sqlx::query("
+        let rows = sqlx::query(
+            "
                 SELECT pk.id AS 'pickid', pl.id AS 'poolerid', pl.name,
                    pk.featurepick, pk.scorecache, pk.featcache,
                    mp.matchid, mp.team,
@@ -183,11 +196,13 @@ impl DB {
                 JOIN poolers AS pl ON pl.id = pk.poolerid
                 LEFT JOIN match_picks AS mp ON mp.pickid = pk.id
                 WHERE pk.season = ? AND pk.week = ? AND pk.poolerid = ?
-                ")
-            .bind(season)
-            .bind(week)
-            .bind(poolerid)
-            .fetch_all(&self.pool).await?;
+                ",
+        )
+        .bind(season)
+        .bind(week)
+        .bind(poolerid)
+        .fetch_all(&self.pool)
+        .await?;
 
         // No parent row -> not submitted yet; the caller treats this as "issue a token"
         let first = match rows.first() {
@@ -215,19 +230,24 @@ impl DB {
             counts,
             featpick: first.get("featurepick"),
             cached: first.get("scorecache"),
-            featcached: first.get("featcache")
+            featcached: first.get("featcache"),
         })
     }
 
     pub async fn fetch_season(&self, poolid: &i64, season: &u16) -> Result<(SeasonPicks, usize)> {
-        let mut feats: HashMap<_, _> = sqlx::query("
+        let mut feats: HashMap<_, _> = sqlx::query(
+            "
             SELECT season, week, type, target, match FROM features
             WHERE season = ?
             ORDER BY week
-            ")
+            ",
+        )
         .bind(season)
-        .fetch_all(&self.pool).await.unwrap_or_else(|_| vec![])
-        .into_iter().map(|r| {
+        .fetch_all(&self.pool)
+        .await
+        .unwrap_or_else(|_| vec![])
+        .into_iter()
+        .map(|r| {
             let week: i64 = r.get("week");
             let feat = WeekFeature {
                 season: r.get("season"),
@@ -240,7 +260,8 @@ impl DB {
         })
         .collect();
 
-        let season_rows = sqlx::query("
+        let season_rows = sqlx::query(
+            "
                     SELECT pk.id as 'pickid', pl.id as 'poolerid', pl.name,
                         pk.week, pk.scorecache, pk.featurepick, pk.featcache,
                         mp.matchid, mp.team,
@@ -250,10 +271,12 @@ impl DB {
                     LEFT JOIN match_picks AS mp ON mp.pickid = pk.id
                     WHERE pk.season = ?
                     ORDER BY pk.week, pl.id
-                ")
-            .bind(poolid)
-            .bind(season)
-            .fetch_all(&self.pool).await?;
+                ",
+        )
+        .bind(poolid)
+        .bind(season)
+        .fetch_all(&self.pool)
+        .await?;
 
         let mut by_key: BTreeMap<(i64, i64), WeekPicks> = BTreeMap::new();
         for row in &season_rows {
@@ -287,12 +310,11 @@ impl DB {
         let season = by_key.into_values().fold(SeasonPicks::new(), |mut acc, e| {
             if let Some(week) = acc.iter_mut().find(|a| a.0 == e.week) {
                 week.2.push(e);
-            }
-            else {
+            } else {
                 if let Some(feat) = feats.remove(&e.week) {
-                    acc.push( (e.week, Some(feat), vec![e]) );
+                    acc.push((e.week, Some(feat), vec![e]));
                 } else {
-                    acc.push( (e.week, None, vec![e]) );
+                    acc.push((e.week, None, vec![e]));
                 }
             }
             acc
@@ -303,7 +325,8 @@ impl DB {
     }
 
     pub async fn issue_pick_token(&self, season: u16, week: i64, poolerid: i64) -> Result<i64> {
-        let row = sqlx::query("
+        let row = sqlx::query(
+            "
                 INSERT INTO pick_tokens (poolerid, token, season, week)
                 VALUES (?, random() & 0x7fffffffffffffff, ?, ?)
                 ON CONFLICT(poolerid) DO UPDATE SET
@@ -311,126 +334,144 @@ impl DB {
                     season = excluded.season,
                     week   = excluded.week
                 RETURNING token;
-                ")
-            .bind(poolerid)
-            .bind(season)
-            .bind(week)
-            .fetch_one(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(poolerid)
+        .bind(season)
+        .bind(week)
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok(row.get("token"))
     }
 
     pub async fn cache_results(&self, pickid: &i64, score: &u32, featscore: &u32) -> Result<bool> {
-        match sqlx::query("
+        match sqlx::query(
+            "
                 UPDATE picks
                 SET scorecache = ?, featcache = ?
                 WHERE id = ?
-                ")
-            .bind(score)
-            .bind(featscore)
-            .bind(pickid)
-            .execute(&self.pool)
-            .await {
-                Ok(r) => {
-                    println!("[DB] Successful score cache updated: rows affected {}", r.rows_affected());
-                    Ok(true)
-                },
-                Err(e) => {
-                    println!("[DB] Could not update score cache: {}", e);
-                    Ok(false)
-                }
+                ",
+        )
+        .bind(score)
+        .bind(featscore)
+        .bind(pickid)
+        .execute(&self.pool)
+        .await
+        {
+            Ok(r) => {
+                println!("[DB] Successful score cache updated: rows affected {}", r.rows_affected());
+                Ok(true)
+            },
+            Err(e) => {
+                println!("[DB] Could not update score cache: {}", e);
+                Ok(false)
+            },
         }
     }
 
-    pub async fn fetch_poolerid(&self, discordid: &i64,) -> Result<i64> {
-        let row = sqlx::query("
+    pub async fn fetch_poolerid(&self, discordid: &i64) -> Result<i64> {
+        let row = sqlx::query(
+            "
                 SELECT p.id FROM poolers AS p
                 JOIN users AS u
                 ON u.id = p.userid
                 WHERE discordid = ?
-                ")
-            .bind(discordid)
-            .fetch_one(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(discordid)
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok(row.get(0))
     }
 
     pub async fn fetch_pooler_avatar(&self, discordid: &i64) -> Result<(i64, Option<String>)> {
-        let row = sqlx::query("
+        let row = sqlx::query(
+            "
                 SELECT p.id, u.avatar FROM poolers AS p
                 JOIN users AS u
                 ON u.id = p.userid
                 WHERE discordid = ?
-                ")
-            .bind(discordid)
-            .fetch_one(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(discordid)
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok((row.get(0), row.get(1)))
     }
 
     pub async fn update_avatar(&self, discordid: &i64, avatar: &str) -> Result<()> {
-        sqlx::query("
+        sqlx::query(
+            "
                 UPDATE users
                 SET avatar = ?
                 WHERE discordid = ?
-                ")
-            .bind(avatar)
-            .bind(discordid)
-            .execute(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(avatar)
+        .bind(discordid)
+        .execute(&self.pool)
+        .await?;
 
         Ok(())
     }
 
     pub async fn fetch_favteam(&self, discordid: &i64) -> Result<(String, String)> {
-        let row = sqlx::query("
+        let row = sqlx::query(
+            "
                 SELECT p.name, p.favteam FROM users AS u
                 JOIN poolers AS p
                 ON p.userid = u.id
                 WHERE discordid = ?
-                ")
-            .bind(discordid)
-            .fetch_one(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(discordid)
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok((row.get(0), row.get(1)))
     }
 
     pub async fn update_favteam(&self, discordid: &i64, team: &str) -> Result<bool> {
-        match sqlx::query("
+        match sqlx::query(
+            "
                 UPDATE poolers
                 SET favteam = ?
                 WHERE userid IN (
                     SELECT id from users
                     WHERE discordid = ?
                 )
-                ")
-            .bind(team)
-            .bind(discordid)
-            .execute(&self.pool)
-            .await {
-                Ok(r) => {
-                    println!("[DB] Successful favorite team updated: rows affected {}", r.rows_affected());
-                    Ok(true)
-                },
-                Err(e) => {
-                    println!("[DB] Could not update score cache: {}", e);
-                    Ok(false)
-                }
+                ",
+        )
+        .bind(team)
+        .bind(discordid)
+        .execute(&self.pool)
+        .await
+        {
+            Ok(r) => {
+                println!("[DB] Successful favorite team updated: rows affected {}", r.rows_affected());
+                Ok(true)
+            },
+            Err(e) => {
+                println!("[DB] Could not update score cache: {}", e);
+                Ok(false)
+            },
         }
     }
 
     pub async fn fetch_feature(&self, season: u16, week: i64) -> Result<WeekFeature> {
-        let row = sqlx::query("
+        let row = sqlx::query(
+            "
             SELECT ft.season, ft.week, ft.type, ft.target, ft.match FROM features AS ft
             WHERE season = ? AND week = ?;
-        ")
+        ",
+        )
         .bind(season)
         .bind(week)
-        .fetch_one(&self.pool).await?;
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok(WeekFeature {
             season: row.get("season"),
@@ -445,11 +486,13 @@ impl DB {
         match self.fetch_feature(season, week).await {
             Ok(_) => {
                 // feature for season/week found, UPDATE existing
-                let outcome = sqlx::query("
+                let outcome = sqlx::query(
+                    "
                         UPDATE features
                         SET type = ?, target = ?, match = ?
                         WHERE season = ? AND week = ?;
-                ")
+                ",
+                )
                 .bind(0)
                 .bind(target)
                 .bind(matchid)
@@ -463,13 +506,15 @@ impl DB {
                     Ok(_) => Ok(true),
                     Err(_) => Ok(false),
                 }
-            }
+            },
             Err(_) => {
                 // Could not find feature for season/week, INSERT new
-                let outcome = sqlx::query("
+                let outcome = sqlx::query(
+                    "
                         INSERT INTO features (season, week, type, target, match)
                         VALUES (?, ?, ?, ?, ?);
-                ")
+                ",
+                )
                 .bind(season)
                 .bind(week)
                 .bind(0)
@@ -483,40 +528,52 @@ impl DB {
                     Ok(_) => Ok(true),
                     Err(_) => Ok(false),
                 }
-            }
+            },
         }
     }
 
     pub async fn fetch_pooler_capsule(&self, discordid: &i64, season: u16) -> Result<Option<CapsulePicks>> {
-        let prow = sqlx::query("
+        let prow = sqlx::query(
+            "
                 SELECT p.id, p.name, p.repicks FROM users AS u
                 JOIN poolers AS p
                 ON u.id = p.userid
                 WHERE u.discordid = ?
-                ")
-            .bind(discordid)
-            .fetch_one(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(discordid)
+        .fetch_one(&self.pool)
+        .await?;
         let poolerid: i64 = prow.get("id");
         let name: String = prow.get("name");
         let repicks: i32 = prow.get("repicks");
 
-        let rows: Vec<SqliteRow> = sqlx::query("
+        let rows: Vec<SqliteRow> = sqlx::query(
+            "
                 SELECT type, conference, division, slot, team,
                        COUNT(*) OVER (PARTITION BY season, type, conference, division, team) AS pick_count
                 FROM capsules
                 WHERE poolerid = ? AND season = ?
-                ")
-            .bind(poolerid)
-            .bind(season)
-            .fetch_all(&self.pool)
-            .await?;
+                ",
+        )
+        .bind(poolerid)
+        .bind(season)
+        .fetch_all(&self.pool)
+        .await?;
 
         match rows.len() {
             0 => Ok(None),
             14 => {
-                let mut capsule = CapsulePicks { season, poolerid, name, repicks, ..Default::default() };
-                for row in &rows { populate_capsule(&mut capsule, row); }
+                let mut capsule = CapsulePicks {
+                    season,
+                    poolerid,
+                    name,
+                    repicks,
+                    ..Default::default()
+                };
+                for row in &rows {
+                    populate_capsule(&mut capsule, row);
+                }
                 Ok(Some(capsule))
             },
             n => panic!("[DB] pooler {poolerid} has {n} capsule rows for season {season} (expected 0 or 14)"),
@@ -524,24 +581,29 @@ impl DB {
     }
 
     pub async fn fetch_capsule(&self, season: &u16, poolid: &i64) -> Result<HashMap<i64, CapsulePicks>> {
-        let poolerids: Vec<i64>= sqlx::query("
+        let poolerids: Vec<i64> = sqlx::query(
+            "
                 SELECT id FROM poolers
                 WHERE poolid = ?
-                ")
-            .bind(poolid)
-            .fetch_all(&self.pool)
-            .await?
-            .iter().map(|row| row.get("id"))
-            .collect();
+                ",
+        )
+        .bind(poolid)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|row| row.get("id"))
+        .collect();
 
-        let mut qb = QueryBuilder::new("
+        let mut qb = QueryBuilder::new(
+            "
                 SELECT c.season, c.poolerid, p.name, p.repicks, c.type, c.conference,
                        c.division, c.slot, c.team,
                        COUNT(*) OVER (PARTITION BY c.season, c.type, c.conference, c.division, c.team) AS pick_count
                 FROM capsules AS c
                 JOIN poolers AS p ON p.id = c.poolerid
                 WHERE c.season = 
-                ");
+                ",
+        );
         qb.push_bind(*season);
         qb.push(" AND c.poolerid IN (");
         let mut list = qb.separated(",");
@@ -558,7 +620,13 @@ impl DB {
             let name: String = row.get("name");
             let repicks: i32 = row.get("repicks");
 
-            let capsule = capsules.entry(poolerid).or_insert_with(|| { CapsulePicks { season: *season, poolerid, name, repicks, ..Default::default() } });
+            let capsule = capsules.entry(poolerid).or_insert_with(|| CapsulePicks {
+                season: *season,
+                poolerid,
+                name,
+                repicks,
+                ..Default::default()
+            });
             populate_capsule(capsule, row);
         }
 
@@ -593,6 +661,9 @@ fn populate_capsule(capsule: &mut CapsulePicks, row: &SqliteRow) {
             capsule.afc_wildcards[i] = team;
             capsule.afc_wild_counts[i] = count;
         },
-        _ => unreachable!("[DB] Could not parse capsule row poolerid = {}; conference = {conf}; type = {t}", capsule.poolerid),
+        _ => unreachable!(
+            "[DB] Could not parse capsule row poolerid = {}; conference = {conf}; type = {t}",
+            capsule.poolerid
+        ),
     };
 }

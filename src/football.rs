@@ -1,7 +1,7 @@
 use std::{env, cmp::Ordering, collections::HashMap, sync::OnceLock};
 use core::fmt::{Display, Debug};
 
-use chrono::{ DateTime, TimeDelta, Utc };
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serenity::{model::id::EmojiId, utils::Emoji};
 
@@ -41,15 +41,14 @@ pub fn list_emoji_names() -> &'static [&'static str] {
         "TB",
         "TEN",
         "WSH",
-
         "AFC",
         "NFC",
         "WildCards",
-
         "NA",
     ];
 }
 
+#[rustfmt::skip]
 pub fn get_short_name(name: &str) -> String {
     match name {
         "Arizona Cardinals"    => "ARI",
@@ -125,12 +124,14 @@ pub fn get_long_name(name: &str) -> String {
         "TB" => "Tampa Bay Buccaneers",
         "TEN" => "Tennessee Titans",
         "WSH" => "Washington Commanders",
-        _                      => "N/A",
-    }.to_owned()
+        _ => "N/A",
+    }
+    .to_owned()
 }
 
 pub fn get_emoji(name: &str) -> EmojiId {
-    return EMOJIS.get()
+    return EMOJIS
+        .get()
         .and_then(|emojis| emojis.get(name))
         .copied()
         .unwrap_or_else(|| *EMOJIS.get().and_then(|emojis| emojis.get("NA")).unwrap());
@@ -144,7 +145,9 @@ fn http() -> &'static reqwest::Client {
     HTTP.get_or_init(|| {
         reqwest::Client::builder()
             .user_agent(concat!(
-                env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"),
+                env!("CARGO_PKG_NAME"),
+                "/",
+                env!("CARGO_PKG_VERSION"),
                 " (+https://github.com/Brochu/Grebball-Discord)"
             ))
             .build()
@@ -156,7 +159,8 @@ static EMOJIS: OnceLock<HashMap<String, EmojiId>> = OnceLock::new();
 
 pub fn sync_emojis(emojis: &[Emoji]) {
     let names = list_emoji_names();
-    let map = emojis.iter()
+    let map = emojis
+        .iter()
         .filter(|&e| names.contains(&e.name.as_str()))
         .fold(HashMap::<_, _>::new(), |mut map, e| {
             map.insert(e.name.clone(), e.id);
@@ -166,6 +170,7 @@ pub fn sync_emojis(emojis: &[Emoji]) {
     let _ = EMOJIS.set(map);
 }
 
+#[rustfmt::skip]
 pub fn get_team_id(team: &str) -> i64 {
     match team {
         "ARI" => 22,
@@ -218,20 +223,20 @@ pub struct Match {
 
 impl Display for Match {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[{} - {}] {} - {:?} VS. {:?} - {}",
-            self.id_event, self.date,
-            self.away_team, self.away_score,
-            self.home_score, self.home_team
+        write!(
+            f,
+            "[{} - {}] {} - {:?} VS. {:?} - {}",
+            self.id_event, self.date, self.away_team, self.away_score, self.home_score, self.home_team
         )
     }
 }
 
 impl Debug for Match {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[{} - {}] {} - {:?} VS. {:?} - {}",
-            self.id_event, self.date,
-            self.away_team, self.away_score,
-            self.home_score, self.home_team
+        write!(
+            f,
+            "[{} - {}] {} - {:?} VS. {:?} - {}",
+            self.id_event, self.date, self.away_team, self.away_score, self.home_score, self.home_team
         )
     }
 }
@@ -245,7 +250,7 @@ struct ESPNSchedule {
 struct ESPNEvent {
     id: String,
     week: ESPNWeek,
-    #[serde(rename="competitions")]
+    #[serde(rename = "competitions")]
     comp: Vec<ESPNCompetition>,
 }
 
@@ -259,7 +264,7 @@ struct ESPNWeek {
 struct ESPNCompetition {
     id: String,
     date: String,
-    #[serde(rename="competitors")]
+    #[serde(rename = "competitors")]
     teams: Vec<ESPNCompetitor>,
 }
 
@@ -271,40 +276,51 @@ struct ESPNCompetitor {
 }
 
 pub async fn get_week(season: &u16, week: &i64) -> Vec<Match> {
-    let data_url = env::var("DATA_URL")
-        .expect("![Football] Could not find 'DATA_URL' env var");
+    let data_url = env::var("DATA_URL").expect("![Football] Could not find 'DATA_URL' env var");
 
-    let (w, sw) = if *week == 19 { (160, 1) }
-    else if *week == 20 { (125, 2) }
-    else if *week == 21 { (150, 3) }
-    else if *week == 22 { (200, 5) }
-    else { (*week, *week) };
+    let (w, sw) = if *week == 19 {
+        (160, 1)
+    } else if *week == 20 {
+        (125, 2)
+    } else if *week == 21 {
+        (150, 3)
+    } else if *week == 22 {
+        (200, 5)
+    } else {
+        (*week, *week)
+    };
     let stype = if w < 100 { 2 } else { 3 };
 
     let scoreurl = format!("{}?dates={}&seasontype={}&week={}", data_url, season, stype, sw);
-    let scoreres = http().get(scoreurl).send().await
+    let scoreres = http()
+        .get(scoreurl)
+        .send()
+        .await
         .expect("![Football] Could not get reply")
-        .text().await
+        .text()
+        .await
         .expect("![Football] Could not retrieve text from response");
-    let schedule: ESPNSchedule = serde_json::from_str(&scoreres)
-        .expect("![Football] Could not parse response");
+    let schedule: ESPNSchedule = serde_json::from_str(&scoreres).expect("![Football] Could not parse response");
 
-    schedule.events.into_iter().map(move |e| {
-        let away_team = &e.comp[0].teams[1];
-        let home_team = &e.comp[0].teams[0];
-        let match_date = e.comp[0].date.replace("Z", ":00Z");
-        Match {
-            id_event: e.id,
-            away_team: away_team.team.abbreviation.to_owned(),
-            home_team: home_team.team.abbreviation.to_owned(),
-            away_score: away_team.score.parse::<u64>().ok(),
-            home_score: home_team.score.parse::<u64>().ok(),
-            date: DateTime::parse_from_rfc3339(match_date.as_str())
-                .map(|dt| dt.with_timezone(&Utc))
-                .expect("![Football] Could not parse event's date")
-        }
-    })
-    .collect()
+    schedule
+        .events
+        .into_iter()
+        .map(move |e| {
+            let away_team = &e.comp[0].teams[1];
+            let home_team = &e.comp[0].teams[0];
+            let match_date = e.comp[0].date.replace("Z", ":00Z");
+            Match {
+                id_event: e.id,
+                away_team: away_team.team.abbreviation.to_owned(),
+                home_team: home_team.team.abbreviation.to_owned(),
+                away_score: away_team.score.parse::<u64>().ok(),
+                home_score: home_team.score.parse::<u64>().ok(),
+                date: DateTime::parse_from_rfc3339(match_date.as_str())
+                    .map(|dt| dt.with_timezone(&Utc))
+                    .expect("![Football] Could not parse event's date"),
+            }
+        })
+        .collect()
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -316,7 +332,7 @@ struct ESPNSchedule2 {
 struct ESPNEvent2 {
     id: String,
     week: ESPNWeek,
-    #[serde(rename="competitions")]
+    #[serde(rename = "competitions")]
     comp: Vec<ESPNCompetition2>,
 }
 
@@ -324,7 +340,7 @@ struct ESPNEvent2 {
 struct ESPNCompetition2 {
     id: String,
     date: String,
-    #[serde(rename="competitors")]
+    #[serde(rename = "competitors")]
     teams: Vec<ESPNCompetitor2>,
 }
 
@@ -343,34 +359,46 @@ struct ESPNScore {
 }
 
 pub async fn get_schedule(season: &u16, teamid: &i64) -> Vec<Option<Match>> {
-    let partial_url = env::var("BLAME_URL")
-        .expect("![Football] Could not find 'BLAME_URL' env var");
+    let partial_url = env::var("BLAME_URL").expect("![Football] Could not find 'BLAME_URL' env var");
 
     let url = format!("{}/{}/schedule?season={}", partial_url, teamid, season);
-    let res = http().get(url).send().await
+    let res = http()
+        .get(url)
+        .send()
+        .await
         .expect("![Football] Could not get reply")
-        .text().await
+        .text()
+        .await
         .expect("![Football] Could not retrieve text from response");
     let schedule: ESPNSchedule2 = serde_json::from_str(&res).expect("![Football] Could not parse response");
 
-    let matches: Vec<_> = schedule.events.iter().map(|e| {
-        let hteam = &e.comp[0].teams[0];
-        let ateam = &e.comp[0].teams[1];
-        let match_date = e.comp[0].date.replace("Z", ":00Z");
+    let matches: Vec<_> = schedule
+        .events
+        .iter()
+        .map(|e| {
+            let hteam = &e.comp[0].teams[0];
+            let ateam = &e.comp[0].teams[1];
+            let match_date = e.comp[0].date.replace("Z", ":00Z");
 
-        let away_score = ateam.score.as_ref().map(|v| v.value as u64);
-        let home_score = hteam.score.as_ref().map(|v| v.value as u64);
+            let away_score = ateam.score.as_ref().map(|v| v.value as u64);
+            let home_score = hteam.score.as_ref().map(|v| v.value as u64);
 
-        //TODO: Find a way to avoid all the clones
-        (e.week.number, Match {
-            id_event: e.comp[0].id.clone(),
-            away_team: ateam.team.abbreviation.clone(), home_team: hteam.team.abbreviation.clone(),
-            away_score, home_score,
-            date: DateTime::parse_from_rfc3339(match_date.as_str())
-                .map(|dt| dt.with_timezone(&Utc))
-                .expect("![Football] Could not parse event's date"),
+            //TODO: Find a way to avoid all the clones
+            (
+                e.week.number,
+                Match {
+                    id_event: e.comp[0].id.clone(),
+                    away_team: ateam.team.abbreviation.clone(),
+                    home_team: hteam.team.abbreviation.clone(),
+                    away_score,
+                    home_score,
+                    date: DateTime::parse_from_rfc3339(match_date.as_str())
+                        .map(|dt| dt.with_timezone(&Utc))
+                        .expect("![Football] Could not parse event's date"),
+                },
+            )
         })
-    }).collect();
+        .collect();
 
     let mut result = Vec::<Option<Match>>::new();
     result.resize(18, None);
@@ -392,18 +420,14 @@ pub enum BlameResult {
     LossUnique,
 }
 
-pub fn calc_blame(
-    matches: &[Option<Match>],
-    pooler_picks: &Vec<WeekPicks>,
-    team: &str) -> Vec<BlameResult> {
-
+pub fn calc_blame(matches: &[Option<Match>], pooler_picks: &Vec<WeekPicks>, team: &str) -> Vec<BlameResult> {
     let mut outcomes = Vec::<BlameResult>::new();
-    
+
     for (i, week_match) in matches.iter().enumerate() {
         if let (Some(m), Some(pooler)) = (week_match, pooler_picks.get(i)) {
             if m.away_score == m.home_score {
                 outcomes.push(BlameResult::Tied);
-                continue
+                continue;
             }
             let won = if m.away_team == team {
                 m.away_score > m.home_score
@@ -411,9 +435,17 @@ pub fn calc_blame(
                 m.home_score > m.away_score
             };
 
-            let picked = pooler.picks.as_ref().and_then(|picks| picks.get(&m.id_event)).is_some_and(|p| p == team);
-            let unique = pooler.counts.as_ref().and_then(|counts| counts.get(&m.id_event)).is_some_and(|&c| c == 1);
-            
+            let picked = pooler
+                .picks
+                .as_ref()
+                .and_then(|picks| picks.get(&m.id_event))
+                .is_some_and(|p| p == team);
+            let unique = pooler
+                .counts
+                .as_ref()
+                .and_then(|counts| counts.get(&m.id_event))
+                .is_some_and(|&c| c == 1);
+
             match (won == picked, unique) {
                 (false, false) => outcomes.push(BlameResult::Loss),
                 (false, true) => outcomes.push(BlameResult::LossUnique),
@@ -423,13 +455,12 @@ pub fn calc_blame(
         } else {
             if week_match.is_none() {
                 outcomes.push(BlameResult::Bye);
-            }
-            else if pooler_picks.get(i).is_none() {
+            } else if pooler_picks.get(i).is_none() {
                 outcomes.push(BlameResult::NoChoice);
             }
         }
     }
-    
+
     return outcomes;
 }
 
@@ -446,22 +477,24 @@ pub struct PickResults {
 
 impl Display for PickResults {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[{:?}] {} - {} + {} (should cache? {})",
-            self.pickid, self.name, self.score, self.featscore, self.cache)
+        write!(
+            f,
+            "[{:?}] {} - {} + {} (should cache? {})",
+            self.pickid, self.name, self.score, self.featscore, self.cache
+        )
     }
 }
 
-pub async fn calc_results(week: &i64, matches: &[Match], picks: &[WeekPicks], feat: &Option<WeekFeature>) -> Vec<PickResults> {
+pub async fn calc_results(
+    week: &i64,
+    matches: &[Match],
+    picks: &[WeekPicks],
+    feat: &Option<WeekFeature>,
+) -> Vec<PickResults> {
     let now = Utc::now().checked_sub_signed(TimeDelta::hours(8)).unwrap();
-    let week_complete = matches.iter().all(|m| {
-        match m.date.cmp(&now) {
-            Ordering::Less => {
-                true
-            },
-            Ordering::Equal | Ordering::Greater => {
-                false
-            },
-        }
+    let week_complete = matches.iter().all(|m| match m.date.cmp(&now) {
+        Ordering::Less => true,
+        Ordering::Equal | Ordering::Greater => false,
     });
 
     let mut results = Vec::<PickResults>::new();
@@ -474,17 +507,15 @@ pub async fn calc_results(week: &i64, matches: &[Match], picks: &[WeekPicks], fe
         // Featured Match
         let featscore = if let Some(cached_score) = pick.featcached {
             cached_score
-        }
-        else {
+        } else {
             if let (Some(f), Some(pick)) = (feat, pick.featpick) {
                 let feat_match = matches.iter().find(|m| m.id_event == f.matchid).unwrap();
                 match (pick, feat_match.away_score, feat_match.home_score) {
                     (1, Some(a), Some(h)) if a + h > f.target as u64 => 3,
                     (0, Some(a), Some(h)) if a + h > 0 && a + h <= f.target as u64 => 3,
-                    _ => 0
+                    _ => 0,
                 }
-            }
-            else {
+            } else {
                 0
             }
         };
@@ -497,10 +528,11 @@ pub async fn calc_results(week: &i64, matches: &[Match], picks: &[WeekPicks], fe
         // Week's Score
         let score = if let Some(cached_score) = pick.cached {
             cached_score
-        }
-        else {
+        } else {
             match (&pick.picks, &pick.counts) {
-                (Some(pooler_picks), Some(pooler_counts)) => calc_results_internal(&matches, &week, pooler_picks, pooler_counts),
+                (Some(pooler_picks), Some(pooler_counts)) => {
+                    calc_results_internal(&matches, &week, pooler_picks, pooler_counts)
+                },
                 _ => 0,
             }
         };
@@ -515,12 +547,20 @@ pub async fn calc_results(week: &i64, matches: &[Match], picks: &[WeekPicks], fe
                 temp.push_str(format!("<:{}:{}>", choice, get_emoji(choice)).as_str());
             }
             temp
-        }
-        else {
+        } else {
             String::new()
         };
 
-        results.push(PickResults { pickid, poolerid, name, score, featscore, icons, overunder, cache });
+        results.push(PickResults {
+            pickid,
+            poolerid,
+            name,
+            score,
+            featscore,
+            icons,
+            overunder,
+            cache,
+        });
     }
 
     results.sort_unstable_by(|l, r| {
@@ -539,7 +579,12 @@ enum MatchOutcome {
     NotPlayed,
 }
 
-fn calc_results_internal(matches: &[Match], week: &i64, picks: &HashMap<String, String>, counts: &HashMap<String, i32>) -> u32 {
+fn calc_results_internal(
+    matches: &[Match],
+    week: &i64,
+    picks: &HashMap<String, String>,
+    counts: &HashMap<String, i32>,
+) -> u32 {
     let mut total = 0;
 
     for m in matches {
@@ -548,6 +593,7 @@ fn calc_results_internal(matches: &[Match], week: &i64, picks: &HashMap<String, 
         };
 
         let unique = counts[&m.id_event] == 1;
+        #[rustfmt::skip]
         let outcome = match (m.away_score, m.home_score) {
             (Some(0), Some(0))                                   => MatchOutcome::NotPlayed,
             (Some(a), Some(h)) if a > h && choice == m.away_team => MatchOutcome::Win,
@@ -566,21 +612,15 @@ fn calc_results_internal(matches: &[Match], week: &i64, picks: &HashMap<String, 
 fn get_score(outcome: &MatchOutcome, unique: bool, week: &i64) -> u32 {
     match outcome {
         MatchOutcome::Win => {
-            match week {
-                1..=18 => if unique { 4 } else { 2 },
-                19 => if unique { 6 } else { 4 },
-                160 => if unique { 6 } else { 4 },
-
-                20 => if unique { 8 } else { 6 },
-                125 => if unique { 8 } else { 6 },
-
-                21 => if unique { 10 } else { 8 },
-                150 => if unique { 10 } else { 8 },
-
-                22 => if unique { 12 } else { 10 },
-                200 => if unique { 12 } else { 10 },
-                _ => if unique { 4 } else { 2 },
-            }
+            let base = match week {
+                19 | 160 => 4,
+                20 | 125 => 6,
+                21 | 150 => 8,
+                22 | 200 => 10,
+                _ => 2,
+            };
+            let bonus = if unique { 2 } else { 0 };
+            base + bonus
         },
         MatchOutcome::Loss | MatchOutcome::NotPlayed => 0,
         MatchOutcome::Tied => 1,
@@ -630,6 +670,7 @@ struct ESPNStat {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[rustfmt::skip]
 pub enum Division {
     North = 0,
     South = 1,
@@ -638,6 +679,7 @@ pub enum Division {
 }
 
 impl Division {
+    #[rustfmt::skip]
     pub fn from_espn(abbr: &str) -> Division {
         match abbr {
             "NORTH" => Division::North,
@@ -659,26 +701,32 @@ pub struct PlayoffPicture {
 }
 
 pub async fn get_playoff_picture(season: u16) -> PlayoffPicture {
-    let standings_url = env::var("STANDINGS_URL")
-        .expect("![Football] Could not find 'STANDINGS_URL' env var");
+    let standings_url = env::var("STANDINGS_URL").expect("![Football] Could not find 'STANDINGS_URL' env var");
 
     let url = format!("{}?season={}&type=0&level=3", standings_url, season);
-    let res = http().get(url).send().await
+    let res = http()
+        .get(url)
+        .send()
+        .await
         .expect("![Football] Could not get standings reply")
-        .text().await
+        .text()
+        .await
         .expect("![Football] Could not retrieve standings text");
-    let standings: ESPNStandings = serde_json::from_str(&res)
-        .expect("![Football] Could not parse standings response");
+    let standings: ESPNStandings = serde_json::from_str(&res).expect("![Football] Could not parse standings response");
 
     let mut picture = PlayoffPicture::default();
 
     // Regular season is over once every team has played its 17 games,
     // at which point seeding (and thus the picture) is final.
     let games_played = |entry: &ESPNStandingsEntry| -> u32 {
-        let stat = |name: &str| entry.stats.iter()
-            .find(|s| s.name == name)
-            .and_then(|s| s.displayValue.parse::<u32>().ok())
-            .unwrap_or(0);
+        let stat = |name: &str| {
+            entry
+                .stats
+                .iter()
+                .find(|s| s.name == name)
+                .and_then(|s| s.displayValue.parse::<u32>().ok())
+                .unwrap_or(0)
+        };
         stat("wins") + stat("losses") + stat("ties")
     };
 
@@ -697,9 +745,13 @@ pub async fn get_playoff_picture(season: u16) -> PlayoffPicture {
             };
 
             for entry in entries {
-                if games_played(entry) < 17 { reg_over = false; }
+                if games_played(entry) < 17 {
+                    reg_over = false;
+                }
 
-                let seed = entry.stats.iter()
+                let seed = entry
+                    .stats
+                    .iter()
                     .find(|s| s.name == "playoffSeed")
                     .and_then(|s| s.displayValue.parse::<u32>().ok());
 
@@ -711,7 +763,7 @@ pub async fn get_playoff_picture(season: u16) -> PlayoffPicture {
                         match conf {
                             "AFC" => picture.afc_winners[div as usize] = team,
                             "NFC" => picture.nfc_winners[div as usize] = team,
-                            _ => {}
+                            _ => {},
                         }
                     } else if (5..=7).contains(&seed) {
                         wildcards.push((seed, team));
@@ -726,7 +778,7 @@ pub async fn get_playoff_picture(season: u16) -> PlayoffPicture {
         match conf {
             "AFC" => picture.afc_wildcards = wc_teams,
             "NFC" => picture.nfc_wildcards = wc_teams,
-            _ => {}
+            _ => {},
         }
     }
 
@@ -756,6 +808,7 @@ enum CapsuleType {
     Wildcard,
 }
 
+#[rustfmt::skip]
 fn get_capsule_score(state: CapsuleType, unique: bool) -> u32 {
     match (state, unique) {
         (CapsuleType::DivisionWinner, true)  => 4,
@@ -803,18 +856,16 @@ pub fn calc_playoff_picture(picture: &PlayoffPicture, picks: &HashMap<i64, Capsu
             }
         }
 
-        score += capsule.nfc_wildcards.iter().fold(0, |score, team| {
-            score + match picture.nfc_wildcards.contains(team) {
-                true => get_capsule_score(CapsuleType::Wildcard, false),
-                false => 0,
+        for team in &capsule.nfc_wildcards {
+            if picture.nfc_wildcards.contains(team) {
+                score += get_capsule_score(CapsuleType::Wildcard, false);
             }
-        });
-        score += capsule.afc_wildcards.iter().fold(0, |score, team| {
-            score + match picture.afc_wildcards.contains(team) {
-                true => get_capsule_score(CapsuleType::Wildcard, false),
-                false => 0,
+        }
+        for team in &capsule.afc_wildcards {
+            if picture.afc_wildcards.contains(team) {
+                score += get_capsule_score(CapsuleType::Wildcard, false);
             }
-        });
+        }
 
         results.push(CapsuleResults {
             poolerid: capsule.poolerid,

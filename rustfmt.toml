@@ -1,0 +1,30 @@
+# Personal Rust formatting, shared across projects.
+# Works on stable rustfmt (tested with 1.8): no nightly-only options.
+#
+# Copied to a project root (next to Cargo.toml), then:
+#   cargo fmt            format the project
+#   cargo fmt --check    verify formatting (exits non-zero if anything would change)
+# The edition comes from Cargo.toml when run through cargo fmt.
+#
+# Things rustfmt cannot be configured to do, so they are handled in the code instead:
+#   - Hand-aligned tables (match arms with lined-up `=>`, enum discriminants) get `#[rustfmt::skip]`.
+#   - A match arm whose body is an if/else is always expanded to a block: bind the if/else to a `let` first.
+#   - A wrapped binary expression starts its next line with the operator: split it into named `let`s.
+#   - A call or chain that does not fit puts one item per line: pull repeated parts into helpers or `let`s.
+
+max_width = 120
+# A call keeps its arguments on one line whenever the whole line fits, instead of rustfmt's default 60% of max_width.
+fn_call_width = 120
+# chain_width stays at its default (60% of max_width) so builder chains (`.name(..).kind(..)`) stay vertical.
+
+# Imports and `mod` declarations stay in the order they were written.
+reorder_imports = false
+reorder_modules = false
+
+# A match arm with a block body ends with `},`.
+match_block_trailing_comma = true
+
+# Keep whatever line ending each file has (git may check files out as CRLF on Windows).
+newline_style = "Auto"
+
+# 4-space indentation, no tabs, and `} else {` on one line are rustfmt defaults.
