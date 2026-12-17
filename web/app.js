@@ -20,7 +20,7 @@ const LoadDB = require('./database');
 const e_prefix = process.env.EMOJI_PREFIX || '';
 
 const EXPIRED_LINK_MSG = "Ce lien n'est plus valide: soit les choix ont déjà été soumis avec ce lien, soit le lien a expiré ou a été remplacé par un plus récent. Rien n'a été modifié par cette requête. En cas de doute, demande un nouveau lien au bot.";
-const ALREADY_SUBMITTED_MSG = "Tes choix pour cette semaine ont déjà été enregistrés. Seule la première soumission est conservée.";
+const ALREADY_SUBMITTED_MSG = 'Tes choix pour cette semaine ont déjà été enregistrés. Seule la première soumission est conservée.';
 
 app.get('/:token', async (req, res) => {
     const token = req.params['token'];
@@ -59,12 +59,21 @@ app.get('/:token', async (req, res) => {
 
             var w = week;
             var stype = 2;
-            if (week == 19 || week == '19') { w = 1; stype = 3; }
-            else if (week == 20 || week == '20') { w = 2; stype = 3; }
-            else if (week == 21 || week == '21') { w = 3; stype = 3; }
-            else if (week == 22 || week == '22') { w = 5; stype = 3; }
+            if (week == 19 || week == '19') {
+                w = 1;
+                stype = 3;
+            } else if (week == 20 || week == '20') {
+                w = 2;
+                stype = 3;
+            } else if (week == 21 || week == '21') {
+                w = 3;
+                stype = 3;
+            } else if (week == 22 || week == '22') {
+                w = 5;
+                stype = 3;
+            }
 
-            const partial_url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+            const partial_url = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
             const url = `${partial_url}?dates=${season}&seasontype=${stype}&week=${w}`;
             let json;
             try {
@@ -128,7 +137,11 @@ app.get('/:token', async (req, res) => {
 // (LoadDB closes the connection when the response is done, and sends the error page itself if the DB can't be opened)
 const QueryRow = (res, sql, params) => new Promise((resolve, reject) => {
     LoadDB(res, (db) => db.get(sql, params, (err, row) => {
-        if (err) reject(err); else resolve(row);
+        if (err) {
+            reject(err);
+        } else {
+            resolve(row);
+        }
     }));
 });
 
@@ -136,19 +149,30 @@ const QueryRow = (res, sql, params) => new Promise((resolve, reject) => {
 const FetchWeekMatches = async (season, week) => {
     let w = week;
     let stype = 2;
-    if (week == 19) { w = 1; stype = 3; }
-    else if (week == 20) { w = 2; stype = 3; }
-    else if (week == 21) { w = 3; stype = 3; }
-    else if (week == 22) { w = 5; stype = 3; }
+    if (week == 19) {
+        w = 1;
+        stype = 3;
+    } else if (week == 20) {
+        w = 2;
+        stype = 3;
+    } else if (week == 21) {
+        w = 3;
+        stype = 3;
+    } else if (week == 22) {
+        w = 5;
+        stype = 3;
+    }
 
-    const partial_url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+    const partial_url = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
     const result = await fetch(`${partial_url}?dates=${season}&seasontype=${stype}&week=${w}`);
-    if (!result.ok) throw new Error(`ESPN responded ${result.status}`);
+    if (!result.ok) {
+        throw new Error(`ESPN responded ${result.status}`);
+    }
     const json = await result.json();
 
     return (json['events'] || []).map((m) => ({
         id: String(m['id']),
-        teams: m['competitions'][0]['competitors'].map((c) => c['team']['abbreviation']),
+        teams: m['competitions'][0]['competitors'].map((c) => c['team']['abbreviation'])
     }));
 };
 
@@ -179,25 +203,33 @@ app.post('/submit/:token', async (req, res) => {
     } catch (err) {
         return reject(`could not load week matches (${err.message})`);
     }
-    if (matches.length === 0) return reject('no matches found for the week');
+    if (matches.length === 0) {
+        return reject('no matches found for the week');
+    }
 
     // Every match of the week must be picked with one of its two teams;
     // the pooler's favourite team is always forced when it plays.
     const picks = {};
     for (const m of matches) {
         const team = m.teams.includes(ctx.favteam) ? ctx.favteam : submitted[m.id];
-        if (!m.teams.includes(team)) return reject(`missing/invalid pick for match ${m.id}`);
+        if (!m.teams.includes(team)) {
+            return reject(`missing/invalid pick for match ${m.id}`);
+        }
         picks[m.id] = team;
     }
     const weekIds = new Set(matches.map((m) => m.id));
     const unknown = Object.keys(submitted).filter((id) => !weekIds.has(id));
-    if (unknown.length > 0) return reject(`unknown match ids: ${unknown.join(', ')}`);
+    if (unknown.length > 0) {
+        return reject(`unknown match ids: ${unknown.join(', ')}`);
+    }
 
     // Over/under pick (1 = PLUS, 0 = MOINS) only when the week has a featured match;
     // otherwise left undefined so it's stored as NULL, as before.
     let feat_pick;
     if (ctx.feat_id != null && weekIds.has(String(ctx.feat_id))) {
-        if (raw_feat_pick !== '0' && raw_feat_pick !== '1') return reject(`invalid feat_pick: ${raw_feat_pick}`);
+        if (raw_feat_pick !== '0' && raw_feat_pick !== '1') {
+            return reject(`invalid feat_pick: ${raw_feat_pick}`);
+        }
         feat_pick = raw_feat_pick;
     }
 
@@ -207,8 +239,11 @@ app.post('/submit/:token', async (req, res) => {
         db.get('SELECT poolerid, season, week FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {
                 console.log(err);
-                if (err) res.render('error.html');
-                else res.render('notice.html', { message: EXPIRED_LINK_MSG });
+                if (err) {
+                    res.render('error.html');
+                } else {
+                    res.render('notice.html', { message: EXPIRED_LINK_MSG });
+                }
                 return;
             }
             const { poolerid, season, week } = row;
@@ -289,7 +324,7 @@ app.get('/capsule/:token', (req, res) => {
     LoadDB(res, (db) => {
         db.get('SELECT season FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {        // bad/expired token
-                if (err) console.log(err);
+                if (err) { console.log(err); }
                 res.render('error.html');
                 return;
             }
@@ -335,7 +370,9 @@ app.post('/capsule-submit/:token', (req, res) => {
         // Identity (poolerid, season) comes from the token, never the body
         db.get('SELECT poolerid, season FROM pick_tokens WHERE token = ?', token, (err, row) => {
             if (err || !row) {
-                if (err) console.log(err);
+                if (err) {
+                    console.log(err);
+                }
                 res.render('error.html');
                 return;
             }
@@ -377,7 +414,9 @@ app.post('/capsule-submit/:token', (req, res) => {
                 VALUES ${placeholders}
             `;
             const fail = (err) => {
-                if (err) console.log(err);
+                if (err) {
+                    console.log(err);
+                }
                 db.run('ROLLBACK', () => res.render('error.html'));
             };
 
@@ -390,11 +429,17 @@ app.post('/capsule-submit/:token', (req, res) => {
                     return;
                 }
                 db.run('DELETE FROM pick_tokens WHERE token = ?', token, function (err) {
-                    if (err || this.changes !== 1) return fail(err);
+                    if (err || this.changes !== 1) {
+                        return fail(err);
+                    }
                     db.run(insert, rows.flat(), (err) => {
-                        if (err) return fail(err);
+                        if (err) {
+                            return fail(err);
+                        }
                         db.run('COMMIT', (err) => {
-                            if (err) return fail(err);
+                            if (err) {
+                                return fail(err);
+                            }
                             res.render('success.html');
                         });
                     });
@@ -419,7 +464,7 @@ app.get('/capsule-repicks/:token', (req, res) => {
         `;
         db.all(sql, token, (err, rows) => {
             if (err || !rows || rows.length === 0) {
-                if (err) console.log(err);
+                if (err) { console.log(err); }
                 res.render('error.html');
                 return;
             }
@@ -495,7 +540,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
         `;
         db.get(sql, token, (err, row) => {
             if (err || !row) {
-                if (err) console.log(err);
+                if (err) { console.log(err); }
                 res.render('error.html');
                 return;
             }
@@ -503,7 +548,11 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
             const { poolerid, season, repicks } = row;
 
             db.all('SELECT id, type, conference, division, slot, team FROM capsules WHERE season = ? AND poolerid = ?', season, poolerid, (err, rows) => {
-                if (err || !rows) { if (err) console.log(err); res.render('error.html'); return; }
+                if (err || !rows) {
+                    if (err) { console.log(err); }
+                    res.render('error.html');
+                    return;
+                }
 
                 const changes = {};
                 for (const r of rows) {
@@ -513,8 +562,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
                     let new_team = '';
                     if (is_win) {
                         new_team = (is_afc) ? afcWinnersObj[DIV_ORDER[r['division']]] : nfcWinnersObj[DIV_ORDER[r['division']]];
-                    }
-                    else {
+                    } else {
                         new_team = (is_afc) ? afcWildcardsArr[r['slot']] : nfcWildcardsArr[r['slot']];
                     }
 
@@ -535,7 +583,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
                 const finalTeams = rows.map(r => changes[r['id']] ?? r['team']);
                 for (const r of rows) {
                     const new_team = changes[r['id']];
-                    if (new_team === undefined) continue;
+                    if (new_team === undefined) { continue; }
 
                     const pool = (r['conference'] === CAP_CONF.AFC) ? afcTeams : nfcTeams;
                     const team = pool.find(t => t.sname === new_team);
@@ -550,7 +598,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
 
                 const ids = Object.keys(changes);
                 if (ids.length > repicks) {
-                    console.log("Trying to change more than {repicks} capsule picks");
+                    console.log('Trying to change more than {repicks} capsule picks');
                     res.render('error.html');
                     return;
                 }
@@ -567,29 +615,47 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
                 };
 
                 db.run('BEGIN IMMEDIATE', (err) => {
-                    if (err) { console.log(err); res.render('error.html'); return; }
+                    if (err) {
+                        console.log(err);
+                        res.render('error.html');
+                        return;
+                    }
 
                     // Claim the token first: only one submission per token can succeed.
                     db.run('DELETE FROM pick_tokens WHERE token = ?', token, function (err) {
-                        if (err) return fail(err);
-                        if (this.changes !== 1) return fail(new Error('Re-pick token already used'));
+                        if (err) {
+                            return fail(err);
+                        }
+                        if (this.changes !== 1) {
+                            return fail(new Error('Re-pick token already used'));
+                        }
 
                         // Atomic budget check + decrement.
                         db.run('UPDATE poolers SET repicks = repicks - ? WHERE id = ? AND repicks >= ?', ids.length, poolerid, ids.length, function (err) {
-                            if (err) return fail(err);
-                            if (this.changes !== 1) return fail(new Error('Not enough re-picks left'));
+                            if (err) {
+                                return fail(err);
+                            }
+                            if (this.changes !== 1) {
+                                return fail(new Error('Not enough re-picks left'));
+                            }
 
                             const updateNext = (i) => {
                                 if (i >= ids.length) {
                                     db.run('COMMIT', (err) => {
-                                        if (err) return fail(err);
+                                        if (err) {
+                                            return fail(err);
+                                        }
                                         res.render('success.html');
                                     });
                                     return;
                                 }
                                 db.run('UPDATE capsules SET team = ? WHERE id = ?', changes[ids[i]], ids[i], function (err) {
-                                    if (err) return fail(err);
-                                    if (this.changes !== 1) return fail(new Error(`Capsule ${ids[i]} not updated`));
+                                    if (err) {
+                                        return fail(err);
+                                    }
+                                    if (this.changes !== 1) {
+                                        return fail(new Error(`Capsule ${ids[i]} not updated`));
+                                    }
                                     updateNext(i + 1);
                                 });
                             };
@@ -610,43 +676,45 @@ app.listen(port, () => {
 });
 
 const afcTeams = [
-  { sname: 'BAL', name: 'Baltimore Ravens', division: 'North' },
-  { sname: 'CIN', name: 'Cincinnati Bengals', division: 'North' },
-  { sname: 'CLE', name: 'Cleveland Browns', division: 'North' },
-  { sname: 'PIT', name: 'Pittsburgh Steelers', division: 'North' },
-  { sname: 'HOU', name: 'Houston Texans', division: 'South' },
-  { sname: 'IND', name: 'Indianapolis Colts', division: 'South' },
-  { sname: 'JAX', name: 'Jacksonville Jaguars', division: 'South' },
-  { sname: 'TEN', name: 'Tennessee Titans', division: 'South' },
-  { sname: 'BUF', name: 'Buffalo Bills', division: 'East' },
-  { sname: 'MIA', name: 'Miami Dolphins', division: 'East' },
-  { sname: 'NYJ', name: 'New York Jets', division: 'East' },
-  { sname: 'NE', name: 'New England Patriots', division: 'East' },
-  { sname: 'KC', name: 'Kansas City Chiefs', division: 'West' },
-  { sname: 'LV', name: 'Las Vegas Raiders', division: 'West' },
-  { sname: 'LAC', name: 'Los Angeles Chargers', division: 'West' },
-  { sname: 'DEN', name: 'Denver Broncos', division: 'West' }
+    { sname: 'BAL', name: 'Baltimore Ravens', division: 'North' },
+    { sname: 'CIN', name: 'Cincinnati Bengals', division: 'North' },
+    { sname: 'CLE', name: 'Cleveland Browns', division: 'North' },
+    { sname: 'PIT', name: 'Pittsburgh Steelers', division: 'North' },
+    { sname: 'HOU', name: 'Houston Texans', division: 'South' },
+    { sname: 'IND', name: 'Indianapolis Colts', division: 'South' },
+    { sname: 'JAX', name: 'Jacksonville Jaguars', division: 'South' },
+    { sname: 'TEN', name: 'Tennessee Titans', division: 'South' },
+    { sname: 'BUF', name: 'Buffalo Bills', division: 'East' },
+    { sname: 'MIA', name: 'Miami Dolphins', division: 'East' },
+    { sname: 'NYJ', name: 'New York Jets', division: 'East' },
+    { sname: 'NE', name: 'New England Patriots', division: 'East' },
+    { sname: 'KC', name: 'Kansas City Chiefs', division: 'West' },
+    { sname: 'LV', name: 'Las Vegas Raiders', division: 'West' },
+    { sname: 'LAC', name: 'Los Angeles Chargers', division: 'West' },
+    { sname: 'DEN', name: 'Denver Broncos', division: 'West' }
 ];
 
 const nfcTeams = [
-  { sname: 'DET', name: 'Detroit Lions', division: 'North' },
-  { sname: 'GB', name: 'Green Bay Packers', division: 'North' },
-  { sname: 'MIN', name: 'Minnesota Vikings', division: 'North' },
-  { sname: 'CHI', name: 'Chicago Bears', division: 'North' },
-  { sname: 'TB', name: 'Tampa Bay Buccaneers', division: 'South' },
-  { sname: 'ATL', name: 'Atlanta Falcons', division: 'South' },
-  { sname: 'NO', name: 'New Orleans Saints', division: 'South' },
-  { sname: 'CAR', name: 'Carolina Panthers', division: 'South' },
-  { sname: 'DAL', name: 'Dallas Cowboys', division: 'East' },
-  { sname: 'PHI', name: 'Philadelphia Eagles', division: 'East' },
-  { sname: 'NYG', name: 'New York Giants', division: 'East' },
-  { sname: 'WSH', name: 'Washington Commanders', division: 'East' },
-  { sname: 'SF', name: 'San Francisco 49ers', division: 'West' },
-  { sname: 'LAR', name: 'Los Angeles Rams', division: 'West' },
-  { sname: 'SEA', name: 'Seattle Seahawks', division: 'West' },
-  { sname: 'ARI', name: 'Arizona Cardinals', division: 'West' }
+    { sname: 'DET', name: 'Detroit Lions', division: 'North' },
+    { sname: 'GB', name: 'Green Bay Packers', division: 'North' },
+    { sname: 'MIN', name: 'Minnesota Vikings', division: 'North' },
+    { sname: 'CHI', name: 'Chicago Bears', division: 'North' },
+    { sname: 'TB', name: 'Tampa Bay Buccaneers', division: 'South' },
+    { sname: 'ATL', name: 'Atlanta Falcons', division: 'South' },
+    { sname: 'NO', name: 'New Orleans Saints', division: 'South' },
+    { sname: 'CAR', name: 'Carolina Panthers', division: 'South' },
+    { sname: 'DAL', name: 'Dallas Cowboys', division: 'East' },
+    { sname: 'PHI', name: 'Philadelphia Eagles', division: 'East' },
+    { sname: 'NYG', name: 'New York Giants', division: 'East' },
+    { sname: 'WSH', name: 'Washington Commanders', division: 'East' },
+    { sname: 'SF', name: 'San Francisco 49ers', division: 'West' },
+    { sname: 'LAR', name: 'Los Angeles Rams', division: 'West' },
+    { sname: 'SEA', name: 'Seattle Seahawks', division: 'West' },
+    { sname: 'ARI', name: 'Arizona Cardinals', division: 'West' }
 ];
 
+// Kept column-aligned on purpose
+/* eslint-disable @stylistic/key-spacing */
 const lNameMap = {
     'Arizona Cardinals'    : 'ARI',
     'Atlanta Falcons'      : 'ATL',
@@ -685,6 +753,7 @@ const lNameMap = {
     'Washington Commanders': 'WSH',
     'Washington Redskins'  : 'WSH'
 };
+/* eslint-enable @stylistic/key-spacing */
 
 const GetTeamShortName = (longname) => {
     return lNameMap[longname];
