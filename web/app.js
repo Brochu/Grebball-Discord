@@ -598,7 +598,7 @@ app.post('/capsule-repicks-submit/:token', (req, res) => {
 
                 const ids = Object.keys(changes);
                 if (ids.length > repicks) {
-                    console.log('Trying to change more than {repicks} capsule picks');
+                    console.log(`Trying to change more than ${repicks} capsule picks`);
                     res.render('error.html');
                     return;
                 }
