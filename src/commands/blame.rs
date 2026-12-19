@@ -7,7 +7,8 @@ use serenity::model::prelude::command::{CommandOptionType, CommandType};
 use serenity::prelude::*;
 
 use library::database::DB;
-use library::football::{BlameResult, calc_blame, get_team_id, get_schedule, get_long_name, get_emoji};
+use super::reply_error;
+use library::football::{BlameResult, calc_blame, find_team, get_schedule, get_emoji};
 
 pub const ACCESS: i64 = 0;
 
@@ -56,8 +57,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
 
     let team = command.data.options.first().unwrap().clone().value.unwrap();
     let team = team.as_str().unwrap();
-    let teamid = get_team_id(team);
-    if teamid == -1 {
+    let Some(team) = find_team(team) else {
         if let Err(reason) = command
             .create_interaction_response(&ctx.http, |res| {
                 res.kind(InteractionResponseType::ChannelMessageWithSource)
@@ -73,7 +73,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         // We are done here, cannot handle invalid team name
         // Would like to create a list of possible values, but Discord caps it a 25 options
         return;
-    }
+    };
 
     let discordid = command.user.id.as_u64().to_string().parse::<i64>().unwrap();
     let pooler = match db.fetch_pooler(discordid).await {
@@ -92,14 +92,21 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
     };
 
-    let matches = get_schedule(&season, &teamid).await;
+    let matches = match get_schedule(season, team).await {
+        Ok(matches) => matches,
+        Err(reason) => {
+            println!("![blame] Could not fetch schedule : {:?}", reason);
+            reply_error(&ctx, command).await;
+            return;
+        },
+    };
     let weeks = db.fetch_season(poolid, season).await.unwrap();
     let mut pooler_picks = Vec::with_capacity(weeks.len());
     for week in weeks {
         pooler_picks.extend(week.picks.into_iter().find(|p| p.poolerid == pooler.id));
     }
 
-    let outcomes = calc_blame(&matches, &pooler_picks, team);
+    let outcomes = calc_blame(&matches, &pooler_picks, team.abbr);
     let emojis: String = outcomes.iter().enumerate().fold(String::new(), |mut acc, (i, o)| {
         acc.push_str(format!("`{:02}` {}\n", i + 1, blame_score_emoji(o)).as_str());
         acc
@@ -112,9 +119,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 .interaction_response_data(|m| {
                     m.ephemeral(true).content(format!(
                         "Blâmer <:{}:{}> {}\n{}\n Total pour la saison: {}",
-                        team,
-                        get_emoji(team),
-                        get_long_name(team),
+                        team.abbr,
+                        get_emoji(team.abbr),
+                        team.name,
                         emojis,
                         score
                     ))

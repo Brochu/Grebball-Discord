@@ -1,5 +1,5 @@
 use dotenv::dotenv;
-use library::football::{list_emoji_names, sync_emojis};
+use library::football::{self, EMOJI_NAMES, sync_emojis};
 use serenity::utils::read_image;
 use std::env;
 use std::fmt::Write;
@@ -150,10 +150,9 @@ async fn reset_emojis(token: &str, guild: GuildId, prefix: &str) {
         .emojis(&http)
         .await
         .expect("![SYNC-EMOJIS] Could not fetch all server emojis");
-    let names = list_emoji_names();
 
     for e in &emojis {
-        if !names.contains(&e.name.as_str()) {
+        if !EMOJI_NAMES.contains(&e.name.as_str()) {
             continue;
         }
 
@@ -164,7 +163,7 @@ async fn reset_emojis(token: &str, guild: GuildId, prefix: &str) {
     }
 
     let mut path = String::new();
-    for &name in names {
+    for name in EMOJI_NAMES {
         path.clear();
         let _ = write!(path, "./web/public/teams/{prefix}{name}.png");
 
@@ -200,6 +199,8 @@ async fn main() {
         reset_emojis(&token, guild_id, &prefix).await;
         return;
     }
+
+    football::init();
 
     let intents = GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::DIRECT_MESSAGES

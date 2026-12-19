@@ -6,7 +6,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::{CommandOptionType, CommandType};
 use serenity::prelude::*;
 
-use super::option_str;
+use super::{option_str, reply_error};
 use library::database::{DB, find_pick};
 use library::football::{get_week, get_emoji};
 
@@ -78,32 +78,41 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         Ok(Some(p)) => {
             let feature = db.fetch_feature(season, week).await.unwrap_or_default();
 
-            let (icons, feat_str) = get_week(&season, &week).await.into_iter().fold(
-                (String::new(), String::new()),
-                |(mut icons, mut feat_str), m| {
-                    let team = find_pick(&p.picks, &m.id_event).map_or("NA", |pick| pick.team.as_str());
-                    let emoji = get_emoji(team);
-
-                    icons.push_str(format!("<:{}:{}> ", team, emoji).as_str());
-
-                    if let Some(ref feat) = feature {
-                        if feat.matchid == m.id_event {
-                            let away_emoji = get_emoji(&m.away_team);
-                            let home_emoji = get_emoji(&m.home_team);
-                            let trend = match p.featpick {
-                                Some(1) => ":chart_with_upwards_trend:",
-                                _ => ":chart_with_downwards_trend:",
-                            };
-                            feat_str = format!(
-                                "<:{}:{}> @ <:{}:{}> {}",
-                                m.away_team, away_emoji, m.home_team, home_emoji, trend
-                            );
-                        }
-                    }
-
-                    (icons, feat_str)
+            let matches = match get_week(season, week).await {
+                Ok(matches) => matches,
+                Err(reason) => {
+                    println!("![picks] Could not fetch matches : {:?}", reason);
+                    reply_error(&ctx, command).await;
+                    return;
                 },
-            );
+            };
+
+            let (icons, feat_str) =
+                matches
+                    .into_iter()
+                    .fold((String::new(), String::new()), |(mut icons, mut feat_str), m| {
+                        let team = find_pick(&p.picks, &m.id_event).map_or("NA", |pick| pick.team.as_str());
+                        let emoji = get_emoji(team);
+
+                        icons.push_str(format!("<:{}:{}> ", team, emoji).as_str());
+
+                        if let Some(ref feat) = feature {
+                            if feat.matchid == m.id_event {
+                                let away_emoji = get_emoji(&m.away_team);
+                                let home_emoji = get_emoji(&m.home_team);
+                                let trend = match p.featpick {
+                                    Some(1) => ":chart_with_upwards_trend:",
+                                    _ => ":chart_with_downwards_trend:",
+                                };
+                                feat_str = format!(
+                                    "<:{}:{}> @ <:{}:{}> {}",
+                                    m.away_team, away_emoji, m.home_team, home_emoji, trend
+                                );
+                            }
+                        }
+
+                        (icons, feat_str)
+                    });
 
             if feat_str.is_empty() {
                 format!("## Choix pour la semaine {}, {}\n{}", week, season, icons)

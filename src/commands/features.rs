@@ -6,7 +6,7 @@ use serenity::model::prelude::interaction::InteractionResponseType;
 use serenity::model::prelude::interaction::application_command::ApplicationCommandInteraction;
 use serenity::prelude::*;
 
-use super::{option_i64, option_str};
+use super::{option_i64, option_str, reply_error};
 use library::database::DB;
 use library::football::get_week;
 
@@ -71,7 +71,14 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     let week = week_opt
         .parse::<i64>()
         .expect("![Week] Could not parse week arg to u64");
-    let matches: Vec<_> = get_week(&season, &week).await;
+    let matches = match get_week(season, week).await {
+        Ok(matches) => matches,
+        Err(reason) => {
+            println!("![features] Could not fetch matches : {:?}", reason);
+            reply_error(&ctx, command).await;
+            return;
+        },
+    };
 
     if let Some(game) = matches.get(match_opt as usize) {
         let content = match db.set_feature(season, week, target_opt, &game.id_event).await {

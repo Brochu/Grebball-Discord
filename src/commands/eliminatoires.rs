@@ -7,6 +7,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::CommandType;
 use serenity::prelude::*;
 
+use super::edit_error;
 use library::database::DB;
 
 pub const ACCESS: i64 = 1;
@@ -57,7 +58,14 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
     };
 
-    let picture = football::get_playoff_picture(season).await;
+    let picture = match football::get_playoff_picture(season).await {
+        Ok(picture) => picture,
+        Err(reason) => {
+            println!("![eliminatoires] Could not fetch standings : {:?}", reason);
+            edit_error(&ctx, command).await;
+            return;
+        },
+    };
     let results = football::calc_playoff_picture(&picture, &capsules);
 
     if results.is_empty() {

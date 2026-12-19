@@ -7,6 +7,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::CommandType;
 use serenity::prelude::*;
 
+use super::edit_error;
 use library::database::{DB, SeasonWeek, WeekFeature, find_pick};
 use library::football::{Match, get_week};
 
@@ -93,7 +94,15 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         picks: poolers,
     } in &weeks
     {
-        for m in get_week(&season, &w).await {
+        let matches = match get_week(season, *w).await {
+            Ok(matches) => matches,
+            Err(reason) => {
+                println!("![stats] Could not fetch matches : {:?}", reason);
+                edit_error(&ctx, command).await;
+                return;
+            },
+        };
+        for m in matches {
             //TODO: Look into skipping matches that are not played yet
             let picks: Vec<(_, _)> = poolers
                 .iter()
@@ -258,9 +267,9 @@ fn check_ou(
                 if m.home_score.is_none() || m.away_score.is_none() {
                     continue;
                 }
-                let total_score = m.home_score.unwrap() + m.away_score.unwrap();
-                let under_win = total_score > 0 && total_score <= f.target as u64 && *pick == 0;
-                let over_win = total_score > 0 && total_score > f.target as u64 && *pick == 1;
+                let total_score = i64::from(m.home_score.unwrap()) + i64::from(m.away_score.unwrap());
+                let under_win = total_score > 0 && total_score <= i64::from(f.target) && *pick == 0;
+                let over_win = total_score > 0 && total_score > i64::from(f.target) && *pick == 1;
 
                 let stat = stats.iter_mut().find(|s| &s.name == name).unwrap();
                 stat.ou_count += 1;

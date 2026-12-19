@@ -6,9 +6,9 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::{CommandType, CommandOptionType};
 use serenity::prelude::*;
 
-use super::option_str;
+use super::{option_str, reply_error};
 use library::database::DB;
-use library::football::{get_emoji, calc_results, get_week, Match};
+use library::football::{get_emoji, calc_results, get_week};
 
 pub const ACCESS: i64 = 0;
 
@@ -63,11 +63,20 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
 
     match db.fetch_picks(poolid, season, week).await {
         Ok(picks) => {
-            let matches: Vec<Match> = get_week(&season, &week).await;
+            let matches = match get_week(season, week).await {
+                Ok(matches) => matches,
+                Err(reason) => {
+                    println!("![results] Could not fetch matches : {:?}", reason);
+                    reply_error(&ctx, command).await;
+                    return;
+                },
+            };
 
             let feature = db.fetch_feature(season, week).await.unwrap_or_default();
-            let feat_line = if let Some(feat) = &feature {
-                let feat_match = matches.iter().find(|m| m.id_event == feat.matchid).unwrap();
+            let feat_match = feature
+                .as_ref()
+                .and_then(|f| matches.iter().find(|m| m.id_event == f.matchid));
+            let feat_line = if let (Some(feat), Some(feat_match)) = (&feature, feat_match) {
                 let aways = feat_match.away_score.unwrap_or_default();
                 let homes = feat_match.home_score.unwrap_or_default();
 
@@ -98,7 +107,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 println!("![results] Cannot respond to slash command : {:?}", reason);
             }
 
-            for r in calc_results(&week, &matches, &picks, &feature).await.iter() {
+            for r in calc_results(week, &matches, &picks, feature.as_ref()).iter() {
                 if r.cache {
                     db.cache_results(r.pickid.unwrap(), r.score, r.featscore).await;
                 }

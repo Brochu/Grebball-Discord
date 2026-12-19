@@ -6,7 +6,7 @@ use serenity::model::prelude::interaction::InteractionResponseType;
 use serenity::model::prelude::interaction::application_command::ApplicationCommandInteraction;
 use serenity::prelude::*;
 
-use super::option_str;
+use super::{option_str, edit_error};
 use library::database::DB;
 use library::football::{get_week, get_emoji};
 
@@ -69,7 +69,14 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     let week = week_str
         .parse::<i64>()
         .expect("![Week] Could not parse week arg to u64");
-    let matches = get_week(&season, &week).await;
+    let matches = match get_week(season, week).await {
+        Ok(matches) => matches,
+        Err(reason) => {
+            println!("![week] Could not fetch matches : {:?}", reason);
+            edit_error(&ctx, command).await;
+            return;
+        },
+    };
 
     let feature_id = if let Ok(Some(feature)) = db.fetch_feature(season, week).await {
         feature.matchid
