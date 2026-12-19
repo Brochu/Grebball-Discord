@@ -8,7 +8,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::CommandType;
 use serenity::prelude::*;
 
-use library::database::DB;
+use library::database::{DB, SeasonWeek};
 use library::football::{Match, calc_playoff_picture, calc_results, get_playoff_picture, get_week};
 
 pub const ACCESS: i64 = 0;
@@ -48,17 +48,23 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         println!("![season] Cannot respond to slash command : {:?}", reason);
     }
 
-    let (weeks, week_count) = db.fetch_season(&poolid, &season).await.unwrap();
+    let weeks = db.fetch_season(poolid, season).await.unwrap();
+    let week_count = weeks.len();
     let picture = get_playoff_picture(season).await;
     let cap_results = if picture.reg_season_over {
-        let capsule = db.fetch_capsule(&season, &poolid).await.unwrap_or_default();
+        let capsule = db.fetch_capsule(season, poolid).await.unwrap_or_default();
         calc_playoff_picture(&picture, &capsule)
     } else {
         Vec::new()
     };
     let mut season_data = Vec::<SeasonResult>::new();
 
-    for (week_num, feat, picks) in weeks.iter() {
+    for SeasonWeek {
+        week: week_num,
+        feature: feat,
+        picks,
+    } in &weeks
+    {
         let mut results = Vec::new();
         for pick in picks {
             let score = if let Some(cached) = pick.cached {
@@ -71,9 +77,8 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 let result = results.iter().find(|res| res.poolerid == pick.poolerid).unwrap();
 
                 if result.cache {
-                    db.cache_results(&result.pickid.unwrap(), &result.score, &result.featscore)
-                        .await
-                        .unwrap();
+                    db.cache_results(result.pickid.unwrap(), result.score, result.featscore)
+                        .await;
                 }
                 result.score + result.featscore
             };

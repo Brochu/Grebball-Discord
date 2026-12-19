@@ -29,18 +29,18 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         let team = option.value.as_ref().unwrap().as_str().unwrap();
 
         if get_emoji(team) != get_emoji("") {
-            match db.update_favteam(&discordid, team).await {
+            match db.update_favteam(discordid, team).await {
                 Ok(_) => {},
                 Err(e) => {
-                    println!("![team] Could not update favorite team: {}", e)
+                    println!("![team] Could not update favorite team: {:#}", e)
                 },
             }
         }
     }
 
-    let (name, favteam) = match db.fetch_favteam(&discordid).await {
-        Ok((name, favteam)) => (name, favteam),
-        Err(_) => ("Inconnu".to_string(), "NA".to_string()),
+    let (name, favteam) = match db.fetch_pooler(discordid).await {
+        Ok(Some(pooler)) => (pooler.name, pooler.favteam.unwrap_or_else(|| "NA".to_string())),
+        Ok(None) | Err(_) => ("Inconnu".to_string(), "NA".to_string()),
     };
     let logo = get_emoji(&favteam);
 

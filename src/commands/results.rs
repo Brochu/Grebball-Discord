@@ -61,11 +61,11 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         .parse::<i64>()
         .expect("[results] Could not parse week arg to u64");
 
-    match db.fetch_picks(&poolid, &season, &week).await {
+    match db.fetch_picks(poolid, season, week).await {
         Ok(picks) => {
             let matches: Vec<Match> = get_week(&season, &week).await;
 
-            let feature = db.fetch_feature(season, week).await.ok();
+            let feature = db.fetch_feature(season, week).await.unwrap_or_default();
             let feat_line = if let Some(feat) = &feature {
                 let feat_match = matches.iter().find(|m| m.id_event == feat.matchid).unwrap();
                 let aways = feat_match.away_score.unwrap_or_default();
@@ -100,9 +100,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
 
             for r in calc_results(&week, &matches, &picks, &feature).await.iter() {
                 if r.cache {
-                    db.cache_results(&r.pickid.unwrap(), &r.score, &r.featscore)
-                        .await
-                        .unwrap();
+                    db.cache_results(r.pickid.unwrap(), r.score, r.featscore).await;
                 }
 
                 if let Err(message) = command
@@ -130,7 +128,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
         Err(e) => {
             println!(
-                "![results] Could not fetch picks for poolid: {}; season: {}, week: {}\nerror: {}",
+                "![results] Could not fetch picks for poolid: {}; season: {}, week: {}\nerror: {:#}",
                 poolid, season, week, e
             );
         },

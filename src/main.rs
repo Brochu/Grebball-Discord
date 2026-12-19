@@ -64,10 +64,13 @@ impl EventHandler for Bot {
             Some(required) => {
                 // No user has the Discord id 0, so an id that doesn't fit gets the default access level.
                 let discord_id = i64::try_from(cmd.user.id.0).unwrap_or(0);
-                if self.database.fetch_access_level(discord_id).await < required {
-                    Some("Cette commande est réservée aux admins.")
-                } else {
-                    None
+                match self.database.fetch_access_level(discord_id).await {
+                    Ok(level) if level < required => Some("Cette commande est réservée aux admins."),
+                    Ok(_) => None,
+                    Err(reason) => {
+                        println!("![Handler] Could not check access level : {:?}", reason);
+                        Some("Une erreur s'est produite avec la commande.")
+                    },
                 }
             },
         };
@@ -205,7 +208,7 @@ async fn main() {
 
     let mut client = Client::builder(token, intents)
         .event_handler(Bot {
-            database: DB::new().await,
+            database: DB::init().await,
             guild_id,
         })
         .await

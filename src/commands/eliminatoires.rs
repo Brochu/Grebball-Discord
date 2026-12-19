@@ -38,11 +38,11 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         println!("![eliminatoires] Cannot respond to slash command : {:?}", reason);
     }
 
-    let capsules = match db.fetch_capsule(&season, &poolid).await {
+    let capsules = match db.fetch_capsule(season, poolid).await {
         Ok(c) => c,
         Err(e) => {
             println!(
-                "![eliminatoires] Could not fetch capsules for poolid: {}, season: {}\nerror: {}",
+                "![eliminatoires] Could not fetch capsules for poolid: {}, season: {}\nerror: {:#}",
                 poolid, season, e
             );
             if let Err(reason) = command

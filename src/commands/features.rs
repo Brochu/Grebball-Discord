@@ -74,21 +74,21 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     let matches: Vec<_> = get_week(&season, &week).await;
 
     if let Some(game) = matches.get(match_opt as usize) {
-        match db.set_feature(season, week, target_opt, &game.id_event).await {
-            Ok(_) => {},
-
-            Err(_) => {},
+        let content = match db.set_feature(season, week, target_opt, &game.id_event).await {
+            Ok(()) => format!(
+                "Choisi match {} (cible = {}) comme featured pour saison: {} semaine {}",
+                game.id_event, target_opt, season, week
+            ),
+            Err(reason) => {
+                println!("![features] Could not set featured match : {:?}", reason);
+                "Une erreur s'est produite avec la commande `/features`.".to_string()
+            },
         };
 
         if let Err(reason) = command
             .create_interaction_response(&ctx.http, |res| {
                 res.kind(InteractionResponseType::ChannelMessageWithSource)
-                    .interaction_response_data(|m| {
-                        m.ephemeral(true).content(format!(
-                            "Choisi match {} (cible = {}) comme featured pour saison: {} semaine {}",
-                            game.id_event, target_opt, season, week
-                        ))
-                    })
+                    .interaction_response_data(|m| m.ephemeral(true).content(content))
             })
             .await
         {

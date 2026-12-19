@@ -71,7 +71,7 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         .expect("![Week] Could not parse week arg to u64");
     let matches = get_week(&season, &week).await;
 
-    let feature_id = if let Ok(feature) = db.fetch_feature(season, week).await {
+    let feature_id = if let Ok(Some(feature)) = db.fetch_feature(season, week).await {
         feature.matchid
     } else {
         String::new()

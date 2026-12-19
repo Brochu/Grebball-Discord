@@ -7,7 +7,7 @@ use serenity::model::prelude::command::{CommandOptionType, CommandType};
 use serenity::prelude::*;
 
 use super::option_str;
-use library::database::DB;
+use library::database::{DB, find_pick};
 use library::football::{get_week, get_emoji};
 
 pub const ACCESS: i64 = 0;
@@ -58,9 +58,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         .expect("[picks] Could not parse week arg to u64");
 
     let discordid = command.user.id.as_u64().to_string().parse::<i64>().unwrap();
-    let (poolerid, avatar) = match db.fetch_pooler_avatar(&discordid).await {
-        Ok(pooler) => pooler,
-        Err(_) => {
+    let pooler = match db.fetch_pooler(discordid).await {
+        Ok(Some(pooler)) => pooler,
+        Ok(None) | Err(_) => {
             if let Err(reason) = command
                 .create_interaction_response(&ctx.http, |res| {
                     res.kind(InteractionResponseType::ChannelMessageWithSource)
@@ -74,15 +74,14 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
     };
 
-    let message = match db.fetch_pick(&season, &week, &poolerid).await {
-        Ok(p) => {
-            let picks = p.picks.unwrap();
-            let feature = db.fetch_feature(season, week).await.ok();
+    let message = match db.fetch_pick(season, week, pooler.id).await {
+        Ok(Some(p)) => {
+            let feature = db.fetch_feature(season, week).await.unwrap_or_default();
 
             let (icons, feat_str) = get_week(&season, &week).await.into_iter().fold(
                 (String::new(), String::new()),
                 |(mut icons, mut feat_str), m| {
-                    let team = picks.get(&m.id_event).unwrap();
+                    let team = find_pick(&p.picks, &m.id_event).map_or("NA", |pick| pick.team.as_str());
                     let emoji = get_emoji(team);
 
                     icons.push_str(format!("<:{}:{}> ", team, emoji).as_str());
@@ -112,12 +111,12 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 format!("## Choix pour la semaine {}, {}\n{}\n**Feature:** {}", week, season, icons, feat_str)
             }
         },
-        Err(_) => match db.issue_pick_token(season, week, poolerid).await {
+        Ok(None) => match db.issue_pick_token(season, week, pooler.id).await {
             Ok(token) => {
                 let face = command.user.face().replace("?size=1024", "?size=128");
-                if avatar.as_deref() != Some(face.as_str()) {
-                    if let Err(e) = db.update_avatar(&discordid, &face).await {
-                        println!("![picks] Could not update avatar: {}", e);
+                if pooler.avatar.as_deref() != Some(face.as_str()) {
+                    if let Err(e) = db.update_avatar(discordid, &face).await {
+                        println!("![picks] Could not update avatar: {:#}", e);
                     }
                 }
 
@@ -126,6 +125,10 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 format!("Prêt pour les choix de la {} à faire ici: {}/{}", week_name, picks_url, token)
             },
             Err(_) => "Une erreur s'est produite avec la commande `/choix` .".to_string(),
+        },
+        Err(reason) => {
+            println!("![picks] Could not fetch picks : {:?}", reason);
+            "Une erreur s'est produite avec la commande `/choix` .".to_string()
         },
     };
 

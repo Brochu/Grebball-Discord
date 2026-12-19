@@ -76,9 +76,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     }
 
     let discordid = command.user.id.as_u64().to_string().parse::<i64>().unwrap();
-    let poolerid = match db.fetch_poolerid(&discordid).await {
-        Ok(pid) => pid,
-        Err(_) => {
+    let pooler = match db.fetch_pooler(discordid).await {
+        Ok(Some(pooler)) => pooler,
+        Ok(None) | Err(_) => {
             if let Err(reason) = command
                 .create_interaction_response(&ctx.http, |res| {
                     res.kind(InteractionResponseType::ChannelMessageWithSource)
@@ -93,11 +93,11 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     };
 
     let matches = get_schedule(&season, &teamid).await;
-    let (seasondata, _) = db.fetch_season(&poolid, &season).await.unwrap();
-    let pooler_picks: Vec<_> = seasondata
-        .into_iter()
-        .filter_map(|(_, _, picks)| picks.into_iter().find(|p| p.poolerid == poolerid))
-        .collect();
+    let weeks = db.fetch_season(poolid, season).await.unwrap();
+    let mut pooler_picks = Vec::with_capacity(weeks.len());
+    for week in weeks {
+        pooler_picks.extend(week.picks.into_iter().find(|p| p.poolerid == pooler.id));
+    }
 
     let outcomes = calc_blame(&matches, &pooler_picks, team);
     let emojis: String = outcomes.iter().enumerate().fold(String::new(), |mut acc, (i, o)| {

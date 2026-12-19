@@ -7,7 +7,7 @@ use serenity::model::application::interaction::application_command::ApplicationC
 use serenity::model::prelude::command::CommandType;
 use serenity::prelude::*;
 
-use library::database::{DB, WeekFeature};
+use library::database::{DB, SeasonWeek, WeekFeature, find_pick};
 use library::football::{Match, get_week};
 
 pub const ACCESS: i64 = 0;
@@ -86,17 +86,19 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
     };
     let mut stats = Vec::<PoolerStats>::new();
 
-    let (weeks, _) = db.fetch_season(&poolid, &season).await.unwrap();
-    for (w, feat_info, poolers) in &weeks[..] {
+    let weeks = db.fetch_season(poolid, season).await.unwrap();
+    for SeasonWeek {
+        week: w,
+        feature: feat_info,
+        picks: poolers,
+    } in &weeks
+    {
         for m in get_week(&season, &w).await {
             //TODO: Look into skipping matches that are not played yet
             let picks: Vec<(_, _)> = poolers
                 .iter()
                 .map(|p| {
-                    let pick = match &p.picks {
-                        Some(pick) => pick.get(&m.id_event).unwrap().as_str(),
-                        None => "",
-                    };
+                    let pick = find_pick(&p.picks, &m.id_event).map_or("", |pick| pick.team.as_str());
                     (p.name.as_str(), pick)
                 })
                 .inspect(|&(name, pick)| {

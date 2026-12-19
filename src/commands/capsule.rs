@@ -25,9 +25,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         .expect("[capsule] Could not parse 'CONF_SEASON' to u16");
 
     let discordid = command.user.id.as_u64().to_string().parse::<i64>().unwrap();
-    let poolerid = match db.fetch_poolerid(&discordid).await {
-        Ok(pid) => pid,
-        Err(_) => {
+    let pooler = match db.fetch_pooler(discordid).await {
+        Ok(Some(pooler)) => pooler,
+        Ok(None) | Err(_) => {
             if let Err(reason) = command
                 .create_interaction_response(&ctx.http, |res| {
                     res.kind(InteractionResponseType::ChannelMessageWithSource)
@@ -41,9 +41,9 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
         },
     };
 
-    match db.fetch_pooler_capsule(&discordid, season).await {
+    match db.fetch_pooler_capsule(&pooler, season).await {
         Ok(None) => {
-            let message = match db.issue_pick_token(season, 0, poolerid).await {
+            let message = match db.issue_pick_token(season, 0, pooler.id).await {
                 Ok(token) => {
                     let picks_url = env::var("PICKS_URL").expect("![capsule] Could not find 'PICKS_URL' env var");
                     let url = format!("{}/capsule/{}", picks_url, token);
@@ -63,13 +63,13 @@ pub async fn run(ctx: Context, command: &ApplicationCommandInteraction, db: &DB)
                 println!("![capsule] Cannot respond to slash command : {:?}", reason);
             }
         },
-        Ok(Some(capsule)) if capsule.repicks > 0 => {
-            let message = match db.issue_pick_token(season, 0, poolerid).await {
+        Ok(Some(_)) if pooler.repicks > 0 => {
+            let message = match db.issue_pick_token(season, 0, pooler.id).await {
                 Ok(token) => {
                     let picks_url = env::var("PICKS_URL").expect("![capsule] Could not find 'PICKS_URL' env var");
                     let url = format!("{}/capsule-repicks/{}", picks_url, token);
 
-                    format!("{} changements disponible pour la capsule {season}: {url}", capsule.repicks)
+                    format!("{} changements disponible pour la capsule {season}: {url}", pooler.repicks)
                 },
                 Err(_) => "Une erreur s'est produite avec la commande `/capsule` .".to_string(),
             };

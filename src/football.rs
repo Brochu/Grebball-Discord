@@ -5,7 +5,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use serenity::{model::id::EmojiId, utils::Emoji};
 
-use crate::database::{WeekFeature, WeekPicks, CapsulePicks};
+use crate::database::{CapsulePicks, MatchPick, WeekFeature, WeekPicks, find_pick};
 
 pub fn list_emoji_names() -> &'static [&'static str] {
     return &[
@@ -420,7 +420,7 @@ pub enum BlameResult {
     LossUnique,
 }
 
-pub fn calc_blame(matches: &[Option<Match>], pooler_picks: &Vec<WeekPicks>, team: &str) -> Vec<BlameResult> {
+pub fn calc_blame(matches: &[Option<Match>], pooler_picks: &[WeekPicks], team: &str) -> Vec<BlameResult> {
     let mut outcomes = Vec::<BlameResult>::new();
 
     for (i, week_match) in matches.iter().enumerate() {
@@ -435,16 +435,9 @@ pub fn calc_blame(matches: &[Option<Match>], pooler_picks: &Vec<WeekPicks>, team
                 m.home_score > m.away_score
             };
 
-            let picked = pooler
-                .picks
-                .as_ref()
-                .and_then(|picks| picks.get(&m.id_event))
-                .is_some_and(|p| p == team);
-            let unique = pooler
-                .counts
-                .as_ref()
-                .and_then(|counts| counts.get(&m.id_event))
-                .is_some_and(|&c| c == 1);
+            let pick = find_pick(&pooler.picks, &m.id_event);
+            let picked = pick.is_some_and(|p| p.team == team);
+            let unique = pick.is_some_and(|p| p.pick_count == 1);
 
             match (won == picked, unique) {
                 (false, false) => outcomes.push(BlameResult::Loss),
@@ -529,21 +522,15 @@ pub async fn calc_results(
         let score = if let Some(cached_score) = pick.cached {
             cached_score
         } else {
-            match (&pick.picks, &pick.counts) {
-                (Some(pooler_picks), Some(pooler_counts)) => {
-                    calc_results_internal(&matches, &week, pooler_picks, pooler_counts)
-                },
-                _ => 0,
-            }
+            calc_results_internal(matches, week, &pick.picks)
         };
 
         // Build Icons List
-        let icons = if let Some(pick_map) = &pick.picks {
-            let invalid = "NA".to_owned();
+        let icons = if pickid.is_some() {
             let mut temp = String::new();
 
             for m in matches {
-                let choice = pick_map.get(&m.id_event).unwrap_or(&invalid);
+                let choice = find_pick(&pick.picks, &m.id_event).map_or("NA", |p| p.team.as_str());
                 temp.push_str(format!("<:{}:{}>", choice, get_emoji(choice)).as_str());
             }
             temp
@@ -579,20 +566,15 @@ enum MatchOutcome {
     NotPlayed,
 }
 
-fn calc_results_internal(
-    matches: &[Match],
-    week: &i64,
-    picks: &HashMap<String, String>,
-    counts: &HashMap<String, i32>,
-) -> u32 {
+fn calc_results_internal(matches: &[Match], week: &i64, picks: &[MatchPick]) -> u32 {
     let mut total = 0;
 
     for m in matches {
-        let Some(choice) = picks.get(&m.id_event).map(|p| String::as_str(p)) else {
+        let Some(pick) = find_pick(picks, &m.id_event) else {
             continue;
         };
-
-        let unique = counts[&m.id_event] == 1;
+        let choice = pick.team.as_str();
+        let unique = pick.pick_count == 1;
         #[rustfmt::skip]
         let outcome = match (m.away_score, m.home_score) {
             (Some(0), Some(0))                                   => MatchOutcome::NotPlayed,
@@ -818,10 +800,10 @@ fn get_capsule_score(state: CapsuleType, unique: bool) -> u32 {
     }
 }
 
-pub fn calc_playoff_picture(picture: &PlayoffPicture, picks: &HashMap<i64, CapsulePicks>) -> Vec<CapsuleResults> {
+pub fn calc_playoff_picture(picture: &PlayoffPicture, picks: &[CapsulePicks]) -> Vec<CapsuleResults> {
     let mut results = Vec::<CapsuleResults>::with_capacity(picks.len());
 
-    for capsule in picks.values() {
+    for capsule in picks {
         let mut score = 0;
 
         let mut icons = String::new();
